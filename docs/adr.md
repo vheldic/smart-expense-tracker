@@ -324,6 +324,7 @@ Alle Architekturentscheidungen des Projekts, fortlaufend nummeriert. Die Zusamme
 
 **Konsequenzen:**
 - Der Testdatensatz ist früh nötig, um die Genauigkeit zu messen.
+- Ein lokaler Händlerverzeichnis muss gepflegt werden, das bekannte Händler bestimmten Identifikatoren zuordnet, die in der Transaktionsbeschreibung gefunden werden können.
 - Ein Klassifikator würde bei Bedarf hinter einer Schnittstelle ergänzt, ohne die Fachlogik zu ändern (ADR-004).
 
 ---
