@@ -26,13 +26,13 @@ Lokale Anwendung aus Frontend und Backend nach Clean Architecture. Alle Daten bl
 | Speicher | SQLite, verschlüsselte Datensätze (`cryptography`) |
 | Kategorisierung | Regeln und Händlerverzeichnis, lokal |
 
-Details: [Architektur](docs/architecture.md), [ADRs](docs/adr.md).
+Details: [Architektur](docs/architecture.md), [ADRs](docs/adr/README.md).
 
 ## Dokumentation
 - [Anforderungen & User Stories](docs/requirements.md)
 - [MVP-Scope](docs/mvp.md)
 - [Architektur](docs/architecture.md)
-- [Architekturentscheidungen (ADRs)](docs/adr.md)
+- [Architekturentscheidungen (ADRs)](docs/adr/README.md)
 - [Hosting-Optionen (Vergleich, nicht geplant)](docs/hosting.md)
 - [AI-Einsatz & Reflexion](docs/ai-usage.md)
 

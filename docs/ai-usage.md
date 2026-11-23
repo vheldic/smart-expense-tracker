@@ -19,12 +19,12 @@ Die Projektidee, die Problemstellung, die Zielgruppe und die ersten funktionalen
 | 4 | Architekturrelevante Treiber und offene Punkte aus Anforderungen und MVP ableiten | Claude (Anthropic) | Zusammenfassung, Treiber und 9 offene Punkte bzw. Auffälligkeiten |
 | 5 | Architekturvarianten und Technologien vergleichen (Brainstorming) | Claude (Anthropic) | Drei Varianten, zweimal überarbeitet, Technologievergleich je Entscheidung |
 | 6 | Technologieentscheidungen vorbereiten | Claude (Anthropic) | 8 Technologieentscheidungen (ADR-010 bis ADR-017) und 8 weitere Festlegungen (ADR-018 bis ADR-025) |
-| 7 | Architektur- und ADR-Dokumentation aufbauen und pflegen | Claude (Anthropic) | [`architecture.md`](architecture.md) und [`adr.md`](adr.md) mit ADR-001 bis ADR-032 |
+| 7 | Architektur- und ADR-Dokumentation aufbauen und pflegen | Claude (Anthropic) | [`architecture.md`](architecture.md) und [`adr/`](adr/README.md) mit ADR-001 bis ADR-032 |
 | 8 | Datenmodell und API-Design entwerfen | Claude (Anthropic) | Konto und Transaktion, 12 Kategorie-IDs, verschlüsseltes Speicherschema, 9 Endpunkte (ADR-026 bis ADR-030) |
 | 9 | Backend-Architektur entwerfen | Claude (Anthropic) | Vier Schichten, vier Ports, Zugriffsstrategie, Schichten- und Sequenzdiagramm (ADR-031, ADR-032) |
 | 10 | Hosting-Optionen vergleichen (inkl. Websuche) | Claude (Anthropic) | [`hosting.md`](hosting.md) mit Kosten, Eignung und Auswirkungen auf die Architektur |
 
-In Phase 2 (Architektur) wurde AI für Analyse, Optionsvergleiche, Entwürfe und das Schreiben der Dokumentation eingesetzt. Jede Entscheidung wurde zuerst als Vorschlag besprochen und erst nach Bestätigung und ausdrücklicher Freigabe in [`architecture.md`](architecture.md) und [`adr.md`](adr.md) eingetragen.
+In Phase 2 (Architektur) wurde AI für Analyse, Optionsvergleiche, Entwürfe und das Schreiben der Dokumentation eingesetzt. Jede Entscheidung wurde zuerst als Vorschlag besprochen und erst nach Bestätigung und ausdrücklicher Freigabe in [`architecture.md`](architecture.md) und [`adr/`](adr/README.md) eingetragen.
 
 ## 1. User Stories generieren
 
@@ -112,7 +112,7 @@ In Phase 2 (Architektur) wurde AI für Analyse, Optionsvergleiche, Entwürfe und
 **Prompt (sinngemäß):**
 > Erstelle eine architecture.md mit allen entschiedenen Dingen und ein ADR-File mit allen Entscheidungen. Neue Einträge erst nach Bestätigung und nach meiner Erlaubnis.
 
-**Ergebnis:** [`architecture.md`](architecture.md) als Stand der Entscheidungen und [`adr.md`](adr.md) mit ADR-001 bis ADR-032 (Status, Begründung, Alternativen, Konsequenzen) sowie einer Liste offener Entscheidungen.
+**Ergebnis:** [`architecture.md`](architecture.md) als Stand der Entscheidungen und [`adr/`](adr/README.md) mit ADR-001 bis ADR-032 (Status, Begründung, Alternativen, Konsequenzen) sowie einer Liste offener Entscheidungen.
 
 **Kritische Bewertung:**
 - **Prozessregel:** Vorschlag, Bestätigung, ausdrückliche Freigabe, Eintrag. Die AI zeigte Entwürfe und trug nichts ohne Freigabe ein.

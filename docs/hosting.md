@@ -2,7 +2,7 @@
 
 Stand der Recherche: 2026-11-17
 
-**Status:** Informationsgrundlage. Das Projekt wird nicht gehostet (ADR-002); dieses Dokument enthält keine Entscheidungen und löst keine Änderung an `architecture.md` oder `adr.md` aus.
+**Status:** Informationsgrundlage. Das Projekt wird nicht gehostet (ADR-002); dieses Dokument enthält keine Entscheidungen und löst keine Änderung an `architecture.md` oder den ADRs in `adr/` aus.
 
 **Zu den Preisen:** Alle Beträge sind eine Momentaufnahme in der Währung des Anbieters, meist ohne Umsatzsteuer, und stammen von den Preisseiten der Anbieter oder, wo vermerkt, aus Drittquellen. 2026 haben mehrere Anbieter ihre Preise geändert (siehe Abschnitt 4). Vor jeder Entscheidung die verlinkten Preisseiten prüfen.
 

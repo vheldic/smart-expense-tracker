@@ -3,7 +3,7 @@
 Status: lebendes Dokument, wird mit jeder getroffenen Entscheidung erweitert
 Stand: 2026-11-14
 
-**Dieses Dokument enthält nur bereits getroffene Entscheidungen.** Begründungen und Alternativen stehen in `adr.md`. Die gewählten Technologien stehen in Abschnitt 4.
+**Dieses Dokument enthält nur bereits getroffene Entscheidungen.** Begründungen und Alternativen stehen in den ADRs unter [`adr/`](adr/README.md). Die gewählten Technologien stehen in Abschnitt 4.
 
 Grundlage: `requirements.md`, `mvp.md`
 
@@ -524,7 +524,7 @@ Bekannte Einschränkungen des MVP:
 
 ## 12. Noch nicht entschieden
 
-Diese Punkte sind offen und werden nach einer Entscheidung hier ergänzt und in `adr.md` dokumentiert.
+Diese Punkte sind offen und werden nach einer Entscheidung hier ergänzt und als neuer ADR in `adr/` dokumentiert.
 
 - Konkrete Bank für das MVP-Importformat samt Aufbau der Export-Dateien (Girokonto, Kreditkarte)
 
@@ -536,3 +536,4 @@ Diese Punkte sind offen und werden nach einer Entscheidung hier ergänzt und in 
 | 2026-11-15 | Technologieentscheidungen und weitere Festlegungen ergänzt (ADR-010 bis ADR-025) |
 | 2026-11-15 | Datenmodell und Schnittstellen-Design ergänzt (ADR-026 bis ADR-030) |
 | 2026-11-15 | Backend-Architektur mit Schichten, Ports, Diagrammen und Zugriffsstrategie ergänzt (ADR-031, ADR-032) |
+| 2026-11-23 | ADRs in Einzeldateien unter `docs/adr/` aufgeteilt (ADR-033) |
