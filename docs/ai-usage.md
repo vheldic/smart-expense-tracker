@@ -60,12 +60,12 @@ In Phase 2 (Architektur) wurde AI für Analyse, Optionsvergleiche, Entwürfe und
 **Ergebnis:** Entwurf für [`mvp.md`](mvp.md).
 
 **Kritische Bewertung:**
-- Die Priorisierung der AI wurde im Team geprüft. [Team-Entscheidung eintragen, z. B.: „Das Ausgabendiagramm (US-06) wurde als Should belassen“ oder „… wurde zu Must hochgestuft, weil es für die Demo wichtig ist.“]
+- Die von der AI vorgeschlagene Priorisierung haben wir im Team geprüft und weitgehend übernommen. Ergänzt haben wir die App-Sperre (US-09) als Should-Story, weil die Finanzdaten trotz fehlender Registrierung schützenswert sind. Im MVP bleiben damit 5 Must-Stories.
 - Einige Ausschlüsse (z. B. „nur EUR“) stammen von der AI und wurden vom Team bestätigt.
 
-*Die folgenden Abschnitte 5 bis 11 gehören zu Phase 2 (Architektur).*
+*Die folgenden Abschnitte 4 bis 10 gehören zu Phase 2 (Architektur).*
 
-## 5. Architekturrelevante Punkte ableiten
+## 4. Architekturrelevante Punkte ableiten
 
 **Prompt (sinngemäß):**
 > Gehe die Dokumente (Anforderungen und MVP-Scope) durch, wir werden gleich die Architektur planen.
@@ -76,7 +76,7 @@ In Phase 2 (Architektur) wurde AI für Analyse, Optionsvergleiche, Entwürfe und
 - Mehrere Punkte führten später zu Entscheidungen: Schlüsselquelle (ADR-018), Verfeinerung der Duplikaterkennung (ADR-021), Umbuchungen (ADR-023), Smartphone-Nutzung (ADR-025).
 - Nicht alles wurde gelöst: Umbuchungen und Rückerstattungen bleiben eine bekannte Einschränkung des MVP, die die Demo bewusst zeigt.
 
-## 6. Architekturvarianten und Technologien vergleichen
+## 5. Architekturvarianten und Technologien vergleichen
 
 **Prompt (sinngemäß):**
 > Schlage mir drei Architekturvarianten vor, wähle welche Technologien am besten geeignet sind und begründe diese. 
@@ -92,7 +92,7 @@ In Phase 2 (Architektur) wurde AI für Analyse, Optionsvergleiche, Entwürfe und
 - **Entscheidung gegen die Empfehlung der AI:** Die AI empfahl nach der Korrektur den Python-Monolithen mit Streamlit, weil er am schnellsten zur Demo führt. Wir haben uns für getrennte Teile (Frontend und Backend) entschieden, weil sie langfristig besser ausbaubar sind und Clean Architecture besser abbilden (ADR-003, ADR-004).
 - Die AI hat ihre Annahmen (z. B. Kenntnisse im Team) genannt; die Entscheidung lag beim Team.
 
-## 7. Technologieentscheidungen vorbereiten
+## 6. Technologieentscheidungen vorbereiten
 
 **Prompt (sinngemäß):**
 > Schlage mir nun die Technologien vor, welche am besten geeignet sind.
@@ -107,7 +107,7 @@ In Phase 2 (Architektur) wurde AI für Analyse, Optionsvergleiche, Entwürfe und
 - **Folge einer Teamentscheidung:** Kein Passwort im MVP bedeutet, dass Argon2id entfällt und der Schlüssel aus einer Umgebungsvariable kommt. Der Schutz ist dadurch schwach; das ist in ADR-018 als bewusste Einschränkung der Demo festgehalten.
 - Die Einschränkung auf österreichische Banken und die Entscheidung, Umbuchungen in der Demo bewusst zu zeigen, stammen vom Team.
 
-## 8. Architektur- und ADR-Dokumentation
+## 7. Architektur- und ADR-Dokumentation
 
 **Prompt (sinngemäß):**
 > Erstelle eine architecture.md mit allen entschiedenen Dingen und ein ADR-File mit allen Entscheidungen. Neue Einträge erst nach Bestätigung und nach meiner Erlaubnis.
@@ -118,7 +118,7 @@ In Phase 2 (Architektur) wurde AI für Analyse, Optionsvergleiche, Entwürfe und
 - **Prozessregel:** Vorschlag, Bestätigung, ausdrückliche Freigabe, Eintrag. Die AI zeigte Entwürfe und trug nichts ohne Freigabe ein.
 - **Interpretationen der AI wurden gekennzeichnet und bestätigt:** z. B. die Aufteilung der Verantwortung zwischen Frontend und Backend und die Einordnung der lokalen Kommunikation unter NFR2 (kein Netzwerk im Sinne der Anforderung).
 
-## 9. Datenmodell und API-Design
+## 8. und 9. Datenmodell, API-Design und Backend-Architektur
 
 **Prompt (sinngemäß):**
 > Definiere das Datenmodell und erstelle ein Schnittstellen- und API-Design.
