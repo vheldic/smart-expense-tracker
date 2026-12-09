@@ -1,4 +1,4 @@
-# AI-Einsatz und Reflexion – Phase 1 und 2
+# AI-Einsatz und Reflexion – Phase 1 bis 3
 
 ## Übersicht
 
@@ -158,3 +158,183 @@ In Phase 2 (Architektur) wurde AI für Analyse, Optionsvergleiche, Entwürfe und
 - **Wo AI Grenzen hatte:** Die AI ging zunächst von einer falschen Annahme aus (veröffentlichte App), neigte mehrfach zur Überdetaillierung (zu viele Entscheidungen, zu viel Struktur) und konnte Diagramme und Preise nicht selbst überprüfen. Auch ihre Empfehlung (Streamlit-Monolith) passte nicht zu unseren langfristigen Zielen.
 - **Verantwortung:** Alle Entscheidungen wurden einzeln bestätigt und erst nach ausdrücklicher Freigabe dokumentiert. Technologie- und Strukturentscheidungen (lokales Frontend und Backend, Clean Architecture, Vue, Zielmarkt Österreich, Umgang mit Umbuchungen) haben wir getroffen, nicht die AI.
 - **Fazit:** Die AI war für Vergleiche, Entwürfe und Dokumentation sehr nützlich. Sie braucht aber klare Rahmenbedingungen (hier: kein Hosting, MVP-Fokus), eine Begrenzung auf das Wesentliche und eine Kontrolle der Ergebnisse. Welche Architektur zu uns passt, mussten wir selbst entscheiden.
+
+---
+
+# Phase 3 – AI-assisted Implementation
+
+## Werkzeug und Vorgehen
+
+**Werkzeug:** Claude (Anthropic) als Orchestrator, der spezialisierte Sub-Agents (A–H) mit jeweils eigenem Auftrag startet. Jeder Agent hat einen festen Bereich im Repository (Zuständigkeitstabelle in [`CLAUDE.md`](../CLAUDE.md)).
+
+**Ablauf:**
+
+| Schritt | Inhalt | Commit |
+|---|---|---|
+| Plan und Visualisierung | Auftrag an den Orchestrator: „Wir machen einen Plan, visualisieren ihn und lassen dann Agents bauen, sodass man jeden Arbeitsschritt verfolgen kann.“ Ergebnis: Wellen und Zuständigkeiten ([`agent-log/README.md`](agent-log/README.md)) | – |
+| Schritt 0 – Verträge | `CLAUDE.md` (Regeln), Entitäten, Ports, Fehlerklassen, Stub-Signaturen, import-linter-Verträge, Format-Mapping | `84263ee` |
+| Welle 1 (parallel) | A Domäne · B Speicher · C Import · D Frontend | `838e479`, `9d92cad`, `1a3f5c8`, `ab8a18d` |
+| Welle 2 | E Use Cases, REST-API, Verdrahtung – App lauffähig | `003c780` |
+| Welle 3 | F unabhängiger Review · G Integration und Fehlerbehebung | `a92c3fa`, `c374189` |
+| Doku | H: `README.md`, [`implementation.md`](implementation.md), dieser Abschnitt | – |
+
+Jeder Schritt endet mit einem eigenen Commit (`[Agent X]` in der Nachricht) und einem Protokoll in [`agent-log/`](agent-log/README.md) mit Auftrag, Entscheidungen, **was nicht auf Anhieb funktionierte** und Testergebnis.
+
+**Warum feste Verträge vor der parallelen Generierung?** Vier Agents haben gleichzeitig Code geschrieben, ohne den Code der anderen zu sehen. Ohne vorher festgelegte Schnittstellen (Entitäten, Ports, Fehlercodes, Signaturen) hätte jeder Agent eigene Annahmen getroffen, z. B. Beträge als `float` statt Cent, andere Feldnamen oder eigene Fehlerklassen. Die Teile hätten erst bei der Integration nicht zusammengepasst. Deshalb hat Schritt 0 die Verträge sequenziell festgelegt, und `CLAUDE.md` verbietet stille Vertragsänderungen: Ein Agent, der eine Änderung braucht, beschreibt sie im Log. Das hat funktioniert: B und E haben den Wunsch nach einem eigenen Konfliktfehler gemeldet statt ihn einzubauen; F hat ihn danach begründet und additiv ergänzt.
+
+**Warum ein eigener Review-Agent?** Ein Agent, der den Code geschrieben hat, prüft gegen seine eigenen Annahmen und schreibt Tests, die genau diese Annahmen bestätigen. Agent F hatte den Code von A–E nicht geschrieben und bekam den Auftrag, „wie ein Reviewer, der für das Ergebnis geradesteht“, zuerst den Code (nicht nur die Tests) zu lesen und jeden Verdacht mit einem roten Test zu belegen. Agent G hat zusätzlich aus Sicht einer Nutzerin in einem frischen Klon getestet. Beide fanden Fehler, die bei grünen Tests übersehen worden waren (siehe unten).
+
+## Übersicht der AI-Anwendungsfälle
+
+| # | Anwendungsfall | Agent(s) | Ergebnis |
+|---|---|---|---|
+| 11 | **Generierung neuer Funktionen und APIs** | A, B, C, D, E | Domänenlogik, verschlüsselter Speicher, CSV/XLSX-Parser, Vue-Oberfläche, 9 REST-Endpunkte; 376 Tests nach Welle 2 |
+| 12 | **Fehleranalyse und -behebung** (Symptom → Ursache → Fix → Test) | G (G1–G5), F (F3, F4) | 5 Fehler aus dem Integrationstest, 2 aus dem Review; je ein Test, der vor dem Fix rot war |
+| 13 | **Refactoring** | F (R1, R2) | Musterübersetzung in der Kategorisierung gebündelt; Import-Use-Case zeigt die 5 Schritte aus architecture.md 9.3 auf einen Blick |
+| 14 | **Code-Review und Sicherheitsprüfung** | F | 10 Funde (F1–F10), davon 5 behoben, 2 Refactorings, 3 bewusst belassen; Krypto, Upload-Limit, Pfad-Traversal ohne Befund |
+| 15 | **Testdatengenerierung** | C, A | Synthetische George-Dateien (Generator mit festem Seed), 77 gelabelte Buchungen für NFR3, 1000-Zeilen-Benchmark für NFR1 |
+| 16 | **Dokumentation** | H | README (Schnellstart), [`implementation.md`](implementation.md), dieser Abschnitt – aus den Agent-Logs und der Git-Historie |
+
+## Ausgewählte Prompts und Ergebnisse
+
+Die Aufträge an die Agents hat der Orchestrator formuliert; sie stehen gekürzt am Anfang jedes Protokolls. Hier sinngemäß und weiter gekürzt.
+
+### 11. Neue Funktion: Import-Parser (Agent C)
+
+**Prompt (sinngemäß):**
+> Implementiere `MappedFileParser` (Port `FileParser`): Formate aus `formats/*.json`, Dateityp über Endung und Magic Bytes, CSV mit Kodierungs- und Trennzeichenerkennung, XLSX mit openpyxl, Zuordnung der Spalten über Namen, strenge Validierung mit Sammlung **aller** Zeilenfehler (ADR-029), Beträge als int-Cent über `Decimal`. Erzeuge synthetische George-Beispieldateien samt reproduzierbarem Generator.
+
+**Ergebnis:** Parser in vier Modulen, 94 Tests, 5 Beispieldateien und Generator. 1000 Zeilen in ca. 16 ms.
+
+**Kritische Bewertung:**
+- Gut: Der Agent hat eigene Annahmen zum George-Format als Liste offener Fragen dokumentiert (Spaltennamen, Kodierung, Kreditkarten-Export), statt sie als gesichert darzustellen.
+- Ein Test zu XLSX-Zeilennummern schlug fehl. Der erste Verdacht (Fehler in openpyxl) war falsch; ein Experiment zeigte, dass die **Testerwartung** falsch abgezählt war.
+- Die Beispieldateien sind synthetisch. Ob der Parser mit echten George-Exporten funktioniert, ist **nicht geprüft**.
+
+### 12. Fehleranalyse: Integrationstest im frischen Klon (Agent G)
+
+**Prompt (sinngemäß):**
+> Prüfe die fertige App aus Sicht einer Nutzerin und einer Entwicklerin, die das Repository frisch klont: frischer Setup-Test nur mit Standardbefehlen, Demo-Szenario aus `mvp.md` Ende-zu-Ende im Browser inkl. Screenshots, NFR1 Ende-zu-Ende. Behebe jeden Fehler nach dem Muster **Symptom → Ursachenanalyse → Fix → Test** (Ursache statt Symptom).
+
+**Ergebnis:** Fünf Fehler (G1–G5), geprüfte Befehlsfolge für die README, Screenshots, NFR1 im Browser 1,2–1,5 s. Tests 443 → 457.
+
+| Nr. | Symptom | Ursache | Fix |
+|---|---|---|---|
+| G1 | Nach Start aus anderem Ordner sind die Daten „weg“ | Ohne `SET_DB_PATH` wurde der DB-Pfad relativ zum Arbeitsverzeichnis aufgelöst; ein Test hatte genau das festgeschrieben | Fester Standardort `<Repository>/data/expenses.db` |
+| G2 | `.env` aus Windows PowerShell → Traceback bzw. „Kein Schlüssel“ | Lesen nur als UTF-8 ohne BOM; `load_environment()` stand außerhalb des `try` | UTF-16/BOM erkennen, Fehler als deutsche Meldung mit Exit 2 |
+| G3 | Frischer Klon: 2 Tests rot (`nfr3_labeled.csv` fehlt) | `.gitignore`-Muster `data/` traf auch `tests/domain/data/` | Muster verankert (`/data/`, `/backend/data/`), Hygiene-Test |
+| G4 | Fehlermeldung zeigt internes Feld „text“ | Feldname fehlte in der Übersetzungstabelle des Frontends | Beschriftung ergänzt |
+| G5 | Ohne Frontend-Build nur JSON-404 im Browser | Für `/` gab es ohne `dist` keine Route | Hinweisseite mit den Build-Befehlen |
+
+### 13. Refactoring und 14. Review (Agent F)
+
+**Prompt (sinngemäß):**
+> Prüfe den von A–E erzeugten Code kritisch, wie ein Reviewer, der für das Ergebnis geradesteht. Schwerpunkte: die bekannte Fehlklassifikation „Maria Hofer“ → Groceries und dieselbe Fehlerklasse bei anderen Händlern; Sicherheit (Krypto, Fehlermeldungen, Host-Header, Upload-Limit, Pfad-Traversal, Geheimnisse); Meldungen von Agent E; 1–3 gezielte Refactorings. Für jeden echten Fund erst einen roten Test, dann den Fix.
+
+**Ergebnis:** 10 Funde, Tests 376 → 443, NFR3 90,9 % → 92,2 %. Refactorings R1 (Musterparsing an einer Stelle, `_CompiledPattern`) und R2 (`ImportTransactions.execute` mit Hilfsmethode `_new_transaction`).
+
+**Kritische Bewertung:**
+- Der Agent hat bewusst **kein** drittes Refactoring gemacht, weil die übrigen Kandidaten nur Kosmetik waren, und bei R1 ausdrücklich keinen Geschwindigkeitsgewinn behauptet (gemessen: unverändert).
+- Zwei Funde (XLSX-ZIP-Bombe, Parser-Komplexität) wurden bewusst nicht behoben und als offene Punkte notiert, statt kurz vor der Abgabe riskant umzubauen.
+
+### 15. Testdaten für NFR3 (Agent A)
+
+**Prompt (sinngemäß):**
+> Erstelle einen gelabelten NFR3-Datensatz (≥ 60 Zeilen) im George-Stil und miss die Genauigkeit ehrlich (≥ 80 %).
+
+**Ergebnis:** 77 Buchungen, erste Messung 70/77 = 90,9 %. Der Agent hat die 7 Fehlschläge einzeln aufgelistet, darunter „Maria Hofer“ → Groceries, statt den Datensatz an den Algorithmus anzupassen.
+
+**Kritische Bewertung:** Den Datensatz hat dieselbe AI erstellt, die auch das Händlerverzeichnis geschrieben hat. Die Quote ist daher eher optimistisch; ein unabhängiger Datensatz (z. B. echte, anonymisierte Buchungen aus dem Team) wäre aussagekräftiger.
+
+## Beispiele, in denen AI-generierter Code korrigiert werden musste
+
+### Beispiel 1: „Maria Hofer“ wird zu Groceries (Agent A → Agent F)
+
+**AI-Vorschlag (Agent A):** Jedes Muster aus dem Händlerverzeichnis wird als ganzes Wort im Text „Partnername + Buchungstext“ gesucht. Alle Tests waren grün, NFR3 lag bei 90,9 %.
+
+**Problem:** Für das Muster `hofer` ist „maria **hofer** rueckzahlung konzertkarten“ ein korrekter Treffer. Agent A hat den Fall im Log genannt, aber nicht gelöst. Agent F zeigte, dass es kein Einzelfall ist:
+```
+Maria Hofer     | Rueckzahlung Konzertkarten  (-45,00) -> GROCERIES, rule
+Maria Hofer     | Rueckzahlung                (+45,00) -> GROCERIES, rule   ← mindert die Groceries-Summe!
+Anna Doppler    | Geschenk                             -> TRANSPORT, rule
+Aida Kovac      | Babysitting                          -> RESTAURANTS_CAFES, rule
+Michael Douglas | Anteil Urlaub                        -> SHOPPING, rule
+```
+Bei einem Eingang zählte die Rückzahlung einer Person sogar als Erstattung und **senkte** die Ausgaben – ein fachlicher Fehler, den kein Test bemerkt hatte.
+
+**Korrektur (Agent F):** Ein `~` vor dem Muster kennzeichnet 14 Händlernamen, die auch Familiennamen sind. Sie treffen nur mit Händlerkontext (Kartenzahlung, Rechtsform, Filialzusatz oder Partnername ist nur der Name). Vorher/Nachher in `domain/categorization.py`:
+```python
+# vorher
+found = regex.search(text)
+if found is None:
+    continue
+rank = (-_pattern_length(entry), found.start(), entry.pattern)
+```
+```python
+# nachher
+found = compiled.regex.search(text)
+if found is None:
+    continue
+if compiled.needs_context and not _has_merchant_context(compiled, text, found.end(), counterparty):
+    continue
+rank = (-compiled.length, found.start(), entry.pattern)
+```
+Verworfen wurden „Muster präzisieren“ (verliert echte Kartenzahlungen) und eine allgemeine Personennamen-Heuristik (hätte „Wiener Linien“ ausgeschlossen). **NFR3: 70/77 (90,9 %) → 71/77 (92,2 %)**, Datensatz unverändert.
+
+### Beispiel 2: Die Korrektur brach zuerst den Demo-Test (Agent F)
+
+Die erste Fassung der Kontextregel kannte nur Kartenzahlung, Rechtsform und Filialzusatz. Danach schlug der **Demo-Szenario-Test von Agent E** fehl: Kreditkarte `unknown` 2 statt 0. Ursache: In der Kreditkarten-XLSX stehen Zeilen wie „THALIA | Thalia Wien Mitte“ ohne `POS`/`K1`, weil auf einer Kreditkartenabrechnung jede Zeile eine Kartenzahlung ist. Ergänzt wurde der Hinweis „Partnername ist nur der Name“, der „Hofer Maria“ (Nachname zuerst) weiterhin als Person erkennt. Ohne den Integrationstest eines anderen Agents wäre die Verschlechterung nicht aufgefallen.
+
+### Beispiel 3: `.gitignore` versteckte die Testdaten (Agent G, G3)
+
+Im Arbeitsbereich der Agents waren alle Tests grün. Erst im **frischen Klon** fehlte `backend/tests/domain/data/nfr3_labeled.csv`: Das Muster `data/` (gedacht für die Laufzeit-Datenbank) traf jeden Ordner namens `data`. Die Datei war daher nie committet, und der zentrale Nachweis für NFR3 fehlte für alle, die das Repository klonen. Im eigenen Arbeitsbereich war der Fehler nicht sichtbar, weil die Datei dort lokal existierte. Korrektur: verankerte Muster und ein Test (`test_repository_hygiene.py`), der mit dem alten `.gitignore` rot ist.
+
+### Weitere Korrekturen aus den Protokollen
+
+- **Host-Prüfung (Agent E → F, F4):** `value.rsplit(":", 1)[0]` akzeptierte `localhost:8000@evil.example`. Ersetzt durch strenges Parsen nach RFC 9110.
+- **Test schrieb falsches Verhalten fest (Agent E → G, G1):** `test_defaults_without_anything` hielt fest, dass die Datenbank im Arbeitsverzeichnis liegt – genau der Fehler, der nach einem Neustart wie Datenverlust aussah.
+- **500 statt 409 (Agent B/E → F, F3):** Ein gleichzeitiger Import ergab „unerwarteter Fehler“, obwohl nichts kaputt war.
+- **Selbstkorrekturen der Agents:** A entfernte einen eigenen Test, der „UBER *EATS“ → Transport als richtig festschrieb; E bemerkte erst im exportierten `openapi.json`, dass der Pfadparameter `{transaction_id}` statt `{id}` hieß; D stellte fest, dass `vue-tsc` Tippfehler in Tabellen-Slots nicht erkannte, und typisierte die Slots.
+
+## Unterschiede zwischen AI-Vorschlag und finaler Implementierung
+
+| Stelle | Erster AI-Vorschlag | Finale Implementierung | Gefunden durch |
+|---|---|---|---|
+| Kategorisierung (`categorization.py`) | Jeder Wortgrenzen-Treffer zählt | `~`-Muster nur mit Händlerkontext | Review F (F1) |
+| Freizeit-Muster (`merchants.json`) | `*bad` | `*hallenbad`, `*freibad`, `*strandbad` … (Ortsname „Bad Ischl“) | Review F (F2) |
+| Konflikt beim Speichern (`sqlite_repository.py`) | `DuplicateFingerprintError` mit `INTERNAL_ERROR` → 500 | `ImportConflict` → 409 mit Hinweis „erneut starten“ | B/E gemeldet, F behoben (F3) |
+| Host-Header (`middleware.py`) | Alles nach letztem `:` abschneiden | Strenges Parsen, ungültig → abgelehnt | Review F (F4) |
+| Meldung bei fehlendem Schlüssel (`key_provider.py`) | Python-Einzeiler zum Erzeugen | Verweis auf `python -m expense_tracker.bootstrap.keygen` | E gemeldet, F behoben (F5) |
+| DB-Standardpfad (`config.py`) | relativ zum Arbeitsverzeichnis | `<Repository>/data/expenses.db` | Integration G (G1) |
+| `.env` lesen (`config.py`) | nur UTF-8 | UTF-8, UTF-8 mit BOM, UTF-16 | Integration G (G2) |
+| `.gitignore` | `data/` | `/data/`, `/backend/data/` | Integration G (G3) |
+| Fehlende Frontend-Build (`app.py`) | JSON-404 | Hinweisseite (503) mit Befehlen | Integration G (G5) |
+| PrimeVue-Version (`package.json`) | „latest“ wäre PrimeVue 5 (andere Lizenz) | PrimeVue 4.5.5 (MIT) | Agent D selbst (`npm view`) |
+
+## Kritische Bewertung und Reflexion – Phase 3
+
+**Kennzahlen (aus Git-Historie und Logs):**
+- 8 Commits für Phase 3 (Schritt 0 und Agents A–G), 117 geänderte bzw. neue Dateien.
+- Tests: 0 nach Schritt 0 → 376 nach Welle 2 → 443 nach Review → **457** nach Integration.
+- NFR1: 0,19–0,27 s im HTTP-Test, 1,2–1,5 s im Browser (Grenze 10 s).
+- NFR3: 90,9 % → 92,2 % (Grenze 80 %).
+- `lint-imports`: 3 Verträge über alle Wellen eingehalten.
+
+**Wo AI geholfen hat:**
+- **Tempo und Parallelität:** Durch die festen Verträge konnten vier Agents gleichzeitig arbeiten, und die Teile passten bei der Integration zusammen. Der Demo-Szenario-Test lief beim ersten Lauf grün.
+- **Testabdeckung:** Die Agents haben Tests aus den Akzeptanzkriterien geschrieben, auch für Randfälle, an die wir selbst kaum gedacht hätten (UTF-16 ohne BOM, AAD-Tausch, Klartext in der WAL-Datei, Host-Header-Varianten).
+- **Nachvollziehbarkeit:** Jede Entscheidung und jeder Fehler steht mit Ursache im Protokoll. Die Protokolle sind ehrlich, auch über eigene Fehler (falsche Testerwartungen, zu gierige Muster).
+
+**Wo AI Grenzen hatte:**
+- **Fachliche Fehler trotz grüner Tests:** „Maria Hofer“ und die Summenverfälschung durch Rückzahlungen fielen keinem Test auf, weil die Tests dieselben Annahmen hatten wie der Code. Gefunden hat sie erst ein unabhängiger Review.
+- **Tests können falsches Verhalten festschreiben:** G1 und der „UBER *EATS“-Test von A zeigen, dass ein grüner Test nicht beweist, dass das Verhalten richtig ist.
+- **Ungeprüfte Annahmen:** Das George-Format stammt aus einer öffentlichen Importkonfiguration, nicht aus einem echten Export. Die AI hat das offen dokumentiert, prüfen kann es aber nur das Team.
+- **Umgebung:** Der Arbeitsbereich der Agents war nicht repräsentativ (G3 nur im frischen Klon sichtbar, kein Test auf echtem macOS/Windows).
+- **Gefahr unverstandenen Codes:** Der Code ist zu großen Teilen AI-generiert (rund 3 250 Zeilen Python, ein Vue-Frontend). Wer ihn nicht versteht, kann ihn im Code-Review nicht verteidigen. Deshalb listet [`implementation.md`](implementation.md#11-neuralgische-punkte-für-das-code-review) die neuralgischen Stellen, die das Team erklären können muss.
+
+**Verantwortung:**
+- Geprüft wurde der Code durch automatische Tests, `import-linter`, `ruff`, einen unabhängigen Review-Agent, einen Integrationstest im Browser und eine Sichtprüfung der Ergebnisse durch das Team.
+- **Offen:** Das Team muss den Code – mindestens die neuralgischen Punkte in `implementation.md` – vor dem Code-Review selbst durchgehen und erklären können. Das ist zum Zeitpunkt dieser Dokumentation **noch nicht abgeschlossen**.
+- Ebenfalls offen: Bestätigung des George-Formats mit einem echten Export und ein Durchlauf der README-Befehle auf macOS und Windows.
+
+**Fazit:** AI hat in Phase 3 den Großteil des Codes geschrieben und dabei schnell und gründlich gearbeitet. Die wichtigsten Fehler hat aber nicht die generierende AI gefunden, sondern ein unabhängiger Prüfschritt mit anderer Perspektive (Review, frischer Klon, echter Browser). Feste Verträge, kleine nachvollziehbare Schritte und getrennte Prüfung waren deshalb wichtiger als die Generierung selbst. Für das Ergebnis verantwortlich bleibt das Team.

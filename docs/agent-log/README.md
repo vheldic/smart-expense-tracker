@@ -24,3 +24,4 @@ Die Agents arbeiten nach den Regeln in [`CLAUDE.md`](../../CLAUDE.md); Grundlage
 | `E-api.md` | Agent E |
 | `F-review.md` | Agent F |
 | `G-integration.md` | Agent G |
+| – (kein eigenes Protokoll; Ergebnis: `README.md`, [`docs/implementation.md`](../implementation.md), [`docs/ai-usage.md`](../ai-usage.md#phase-3--ai-assisted-implementation)) | Agent H – Dokumentation |

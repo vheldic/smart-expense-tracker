@@ -26,13 +26,122 @@ Lokale Anwendung aus Frontend und Backend nach Clean Architecture. Alle Daten bl
 | Speicher | SQLite, verschlüsselte Datensätze (`cryptography`) |
 | Kategorisierung | Regeln und Händlerverzeichnis, lokal |
 
-Details: [Architektur](docs/architecture.md), [ADRs](docs/adr/README.md).
+Details: [Architektur](docs/architecture.md), [ADRs](docs/adr/README.md), [Implementierung](docs/implementation.md).
+
+![Übersicht nach dem Import von Girokonto und Kreditkarte](docs/screenshots/02-import-ergebnis.png)
+
+## Schnellstart
+
+Unterstütztes Importformat: Exporte aus **George** (Erste Bank/Sparkassen), CSV oder XLSX.
+
+### Voraussetzungen
+- **Python ≥ 3.11** (geprüft mit 3.11 und 3.13). macOS: Das vorinstallierte `python3` ist je nach Version älter – dann Python von python.org oder Homebrew verwenden.
+- **Node.js ^20.19 oder ≥ 22.12** mit npm (Vorgabe von Vite 8; geprüft mit Node 22.23).
+
+Die folgenden Befehle wurden in einem frischen Klon geprüft (Linux, Python 3.11; siehe [`docs/agent-log/G-integration.md`](docs/agent-log/G-integration.md)). Ausführen im Repository-Ordner.
+
+### macOS / Linux
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e "backend[dev]"
+cd frontend && npm ci && npm run build && cd ..
+echo "SET_MASTER_KEY=$(python -m expense_tracker.bootstrap.keygen)" > .env
+expense-tracker                      # → http://127.0.0.1:8000/  (Beenden: Strg+C)
+```
+
+### Windows (PowerShell)
+```powershell
+py -3 -m venv .venv                  # oder: python -m venv .venv
+.\.venv\Scripts\Activate.ps1         # falls gesperrt: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+pip install -e "backend[dev]"
+cd frontend; npm ci; npm run build; cd ..
+"SET_MASTER_KEY=$(python -m expense_tracker.bootstrap.keygen)" | Set-Content -Encoding ascii .env
+expense-tracker                      # → http://127.0.0.1:8000/  (Beenden: Strg+C)
+```
+
+### Später erneut starten
+```bash
+source .venv/bin/activate            # Windows: .\.venv\Scripts\Activate.ps1
+expense-tracker
+```
+
+Fehlt `frontend/dist` (Build vergessen), zeigt `http://127.0.0.1:8000/` eine Hinweisseite mit den nötigen Befehlen.
+
+## Konfiguration
+
+Die Einstellungen kommen aus Umgebungsvariablen oder einer `.env`-Datei (Vorlage: [`.env.example`](.env.example)). Gesucht wird in `./.env`, `backend/.env` und `<Repository>/.env`; echte Umgebungsvariablen haben Vorrang.
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `SET_MASTER_KEY` | – (Pflicht) | Hauptschlüssel, 32 zufällige Bytes Base64-kodiert. Erzeugen mit `python -m expense_tracker.bootstrap.keygen`. |
+| `SET_DB_PATH` | `<Repository>/data/expenses.db` | SQLite-Datei. Relativ angegeben: relativ zum Ordner der `.env`. |
+| `SET_HOST` | `127.0.0.1` | Nur `127.0.0.1` oder `localhost` erlaubt (ADR-024), sonst bricht der Start ab. |
+| `SET_PORT` | `8000` | Port des Backends. |
+| `SET_MAX_UPLOAD_MB` | `10` | Maximale Größe einer Importdatei. |
+| `SET_FRONTEND_DIST` | `<Repository>/frontend/dist` | Ordner des gebauten Frontends (optional). |
+
+**Wichtig zum Schlüssel:**
+- Die `.env` und der Schlüssel werden **nie committet** (`.env` steht in `.gitignore`).
+- Fehlt der Schlüssel, bricht das Backend mit einer deutschen Meldung ab (Exit-Code 2) und erzeugt **keinen** neuen.
+- **Geht der Schlüssel verloren, sind die gespeicherten Daten nicht mehr lesbar.** Ein falscher Schlüssel wird beim Start erkannt („Der Schlüssel passt nicht zu dieser Datenbank“).
+
+## Demo in 2 Minuten
+
+Die Dateien in [`samples/`](samples/) sind synthetisch (keine echten Personendaten), aber im George-Format.
+
+1. App starten und `http://127.0.0.1:8000/` öffnen. Über **„Neues Konto“** die Konten **Girokonto** und **Kreditkarte** anlegen.
+2. Konto *Girokonto* wählen → `george-girokonto-2026-10.csv` importieren → „60 empfangen · 60 importiert · 0 Duplikate übersprungen · 4 unbekannt“.
+3. Konto *Kreditkarte* wählen → `george-kreditkarte-2026-10.xlsx` importieren → „25 importiert · 0 unbekannt“. Die Übersicht zeigt 85 Transaktionen, Summe „Gesamt“ € 2.490,05; Eingänge (Income) zählen nicht mit.
+4. **„Nur nicht erkannte“** klicken → 4 Zeilen mit UNKNOWN (gelb). Bei einer Zeile (z. B. FIGLMUELLER) über „Korrigieren“ eine Kategorie wählen → Herkunft „manuell“, die Summen ändern sich sofort.
+5. Filter Von/Bis auf 01.10.–31.10.2026 und Kategorie *Groceries* setzen → Tabelle und Summenkarte passen zusammen.
+6. App beenden (Strg+C), neu starten → Daten und Korrektur sind noch da.
+7. Konto *Girokonto* → `george-girokonto-2026-11.csv` importieren → „68 empfangen · 59 importiert · 9 Duplikate übersprungen“ (die Datei überlappt mit Oktober).
+8. `fehlerhaft-george.csv` importieren → „Die Datei enthält 3 fehlerhafte Zeilen. Es wurden keine Daten übernommen.“ mit Zeilennummern.
+
+Für NFR1 (1000 Transaktionen < 10 s) gibt es `samples/benchmark-1000.csv`.
+
+![Fehlermeldung beim Import einer fehlerhaften Datei](docs/screenshots/03-fehlermeldung.png)
+
+Weitere Screenshots: [`docs/screenshots/`](docs/screenshots/).
+
+## Entwicklung
+
+```bash
+source .venv/bin/activate
+cd backend
+pytest                       # 457 Tests
+lint-imports                 # Schichtenregeln (3 Verträge, ADR-017)
+ruff check src tests scripts # Stil
+python scripts/export_openapi.py   # docs/openapi.json neu erzeugen
+```
+
+Frontend mit Hot Reload: Backend wie oben starten (`expense-tracker`, Port 8000), dann in einem zweiten Terminal
+```bash
+cd frontend
+npm run dev                  # http://127.0.0.1:5173/ – /api und /health werden an 127.0.0.1:8000 weitergeleitet
+npm run build                # Typprüfung (vue-tsc) + Build nach frontend/dist
+```
+
+Regeln für die Arbeit mit AI-Agents: [`CLAUDE.md`](CLAUDE.md).
+
+## Bekannte Einschränkungen
+- **Schlüssel aus Umgebungsvariable**, keine Passphrase oder App-Sperre – schwacher Schutz, bewusst für das MVP (ADR-018).
+- **Nur ein Importformat** (George, EUR). Die Spaltennamen stammen aus einer öffentlichen Importkonfiguration, nicht aus einem eigenen Export – **mit einem echten (anonymisierten) George-Export zu bestätigen** (Girokonto und Kreditkarte). Abweichungen lassen sich meist über einen Alias in `formats/george-at.json` lösen.
+- **Umbuchungen zwischen eigenen Konten und Rückerstattungen** werden nicht eigens erkannt; Summen können dadurch verzerrt sein (ADR-023).
+- **NFR4 (≤ 3 Klicks)** ist nur erfüllt, wenn das Konto schon gewählt ist. Bei Kontowechsel sind es 5 Klicks; die Kontoauswahl wird nach dem Neuladen nicht gemerkt.
+- Händler, die nicht im Verzeichnis stehen, oder zusammengeschriebene Texte („YOUTUBEPREMIUM“) werden UNKNOWN und müssen manuell korrigiert werden. Händlernamen, die auch Personennamen sind (z. B. Hofer), werden nur mit Händlerkontext erkannt.
+- Keine Optimierung für Mobilgeräte (ADR-025). Keine Frontend-Tests (Phase 4).
+- Nur mit `pip install -e` getestet; auf echtem macOS und Windows wurde die Befehlsfolge noch nicht durchgespielt.
 
 ## Dokumentation
 - [Anforderungen & User Stories](docs/requirements.md)
 - [MVP-Scope](docs/mvp.md)
 - [Architektur](docs/architecture.md)
 - [Architekturentscheidungen (ADRs)](docs/adr/README.md)
+- [Implementierung (Phase 3)](docs/implementation.md)
+- [API-Vertrag (OpenAPI)](docs/openapi.json)
+- [Agent-Protokolle der Implementierung](docs/agent-log/README.md)
 - [Hosting-Optionen (Vergleich, nicht geplant)](docs/hosting.md)
 - [AI-Einsatz & Reflexion](docs/ai-usage.md)
 
@@ -41,6 +150,6 @@ Details: [Architektur](docs/architecture.md), [ADRs](docs/adr/README.md).
 |---|---|---|
 | 1 | Project Definition & Requirements | ✅ |
 | 2 | Architecture & Design | ✅ |
-| 3 | AI-assisted Implementation | ⏳ |
+| 3 | AI-assisted Implementation | ✅ |
 | 4 | Quality Assurance & Testing | – |
 | 5 | Evaluation & Reflection | – |
