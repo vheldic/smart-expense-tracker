@@ -232,3 +232,9 @@ Architekturregeln: Änderungen nur in `bootstrap/`, im HTTP-Adapter und im Front
 4. **Kein Test auf echtem macOS/Windows** – vor der Abgabe einmal die README-Befehlsfolge auf beiden Systemen durchspielen.
 5. 200 Zeilen pro Seite rendern ≈ 1,7–2 s (200 PrimeVue-Select-Felder). Unkritisch für NFR1; bei Bedarf Dropdown erst beim Klick rendern.
 6. Aus F übernommen, weiterhin offen: XLSX-ZIP-Bombe (F8), Parser-Komplexität (F9).
+
+## Nachtest auf macOS (manuell, Aliz, 2026-12-09)
+- Rechner: macOS 26, Node 22.14. Das Standard-`python3` war **3.8.20** (pyenv) – zu alt.
+- `pyenv install 3.12` scheiterte beim Kompilieren (`_curses`-Modul; Mischung aus MacPorts-`ginstall` und Homebrew-Bibliotheken, sehr altes `python-build`). Nicht weiter verfolgt.
+- Lösung: vorhandenes Homebrew-Python verwendet, `/opt/homebrew/bin/python3.13 -m venv .venv`; danach liefen alle README-Befehle durch und die App startete.
+- Gefundener Bedienfehler: Der Befehl zum Erzeugen der `.env` wurde zweimal ausgeführt und hat den Schlüssel überschrieben. Der nächste Start brach korrekt mit „Der Schlüssel passt nicht zu dieser Datenbank“ ab (Schutzfunktion wirkt). Behoben in der README: Der Befehl legt `.env` nur noch an, wenn sie fehlt; Hinweis auf Python-Version und Homebrew ergänzt.

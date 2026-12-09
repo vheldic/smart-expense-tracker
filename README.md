@@ -35,10 +35,13 @@ Details: [Architektur](docs/architecture.md), [ADRs](docs/adr/README.md), [Imple
 Unterstütztes Importformat: Exporte aus **George** (Erste Bank/Sparkassen), CSV oder XLSX.
 
 ### Voraussetzungen
-- **Python ≥ 3.11** (geprüft mit 3.11 und 3.13). macOS: Das vorinstallierte `python3` ist je nach Version älter – dann Python von python.org oder Homebrew verwenden.
+- **Python ≥ 3.11** (geprüft mit 3.11 und 3.13). Mit `python3 --version` prüfen. Ist es älter (z. B. 3.8 über pyenv), ein neueres Python **nur für das venv** verwenden – das System-Python bleibt unverändert:
+  - Homebrew: `brew install python@3.13`, dann im ersten Befehl unten `/opt/homebrew/bin/python3.13` statt `python3` (Intel-Mac: `/usr/local/bin/python3.13`).
+  - Alternativ der Installer von [python.org](https://www.python.org/downloads/).
+  - Ältere Versionen scheitern spätestens bei `pip install` mit dem Hinweis auf `requires-python >=3.11`.
 - **Node.js ^20.19 oder ≥ 22.12** mit npm (Vorgabe von Vite 8; geprüft mit Node 22.23).
 
-Die folgenden Befehle wurden in einem frischen Klon geprüft (Linux, Python 3.11; siehe [`docs/agent-log/G-integration.md`](docs/agent-log/G-integration.md)). Ausführen im Repository-Ordner.
+Die folgenden Befehle wurden in einem frischen Klon geprüft (Linux mit Python 3.11, macOS mit Python 3.13; siehe [`docs/agent-log/G-integration.md`](docs/agent-log/G-integration.md)). Ausführen im Repository-Ordner.
 
 ### macOS / Linux
 ```bash
@@ -46,7 +49,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -e "backend[dev]"
 cd frontend && npm ci && npm run build && cd ..
-echo "SET_MASTER_KEY=$(python -m expense_tracker.bootstrap.keygen)" > .env
+[ -f .env ] || echo "SET_MASTER_KEY=$(python -m expense_tracker.bootstrap.keygen)" > .env   # legt .env nur an, wenn sie fehlt
 expense-tracker                      # → http://127.0.0.1:8000/  (Beenden: Strg+C)
 ```
 
@@ -56,7 +59,7 @@ py -3 -m venv .venv                  # oder: python -m venv .venv
 .\.venv\Scripts\Activate.ps1         # falls gesperrt: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 pip install -e "backend[dev]"
 cd frontend; npm ci; npm run build; cd ..
-"SET_MASTER_KEY=$(python -m expense_tracker.bootstrap.keygen)" | Set-Content -Encoding ascii .env
+if (-not (Test-Path .env)) { "SET_MASTER_KEY=$(python -m expense_tracker.bootstrap.keygen)" | Set-Content -Encoding ascii .env }
 expense-tracker                      # → http://127.0.0.1:8000/  (Beenden: Strg+C)
 ```
 
@@ -85,6 +88,7 @@ Die Einstellungen kommen aus Umgebungsvariablen oder einer `.env`-Datei (Vorlage
 - Die `.env` und der Schlüssel werden **nie committet** (`.env` steht in `.gitignore`).
 - Fehlt der Schlüssel, bricht das Backend mit einer deutschen Meldung ab (Exit-Code 2) und erzeugt **keinen** neuen.
 - **Geht der Schlüssel verloren, sind die gespeicherten Daten nicht mehr lesbar.** Ein falscher Schlüssel wird beim Start erkannt („Der Schlüssel passt nicht zu dieser Datenbank“).
+- Den Schlüssel **nur einmal** erzeugen. Wurde die `.env` doch überschrieben und es sind nur Testdaten vorhanden: `data/expenses.db*` löschen und neu starten.
 
 ## Demo in 2 Minuten
 
