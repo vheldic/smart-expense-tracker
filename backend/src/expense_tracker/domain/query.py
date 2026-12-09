@@ -1,10 +1,10 @@
 """Filter, Sortierung, Seitenbildung und Summen auf entschlüsselten Transaktionen (ADR-032, architecture.md 8.4, 8.6, 9.5).
 
-STUB – wird von Agent A implementiert. Datentypen und Signaturen sind Vertrag.
+Datentypen und Signaturen sind Vertrag.
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from enum import Enum
@@ -51,18 +51,51 @@ class CategorySummary:
     total_cents: int
 
 
+def _matches(tx: Transaction, flt: TransactionFilter) -> bool:
+    return (
+        (flt.categories is None or tx.category in flt.categories)
+        and (flt.account_ids is None or tx.account_id in flt.account_ids)
+        and (flt.date_from is None or tx.booking_date >= flt.date_from)
+        and (flt.date_to is None or tx.booking_date <= flt.date_to)
+    )
+
+
 def apply_filter(transactions: Sequence[Transaction], flt: TransactionFilter) -> list[Transaction]:
-    raise NotImplementedError
+    """Behält die Reihenfolge bei. Eine leere Menge (statt None) passt auf nichts."""
+    return [tx for tx in transactions if _matches(tx, flt)]
+
+
+def _tiebreak(tx: Transaction) -> tuple[int | str, ...]:
+    """Gleichstand: booking_date absteigend, dann id aufsteigend."""
+    return (-tx.booking_date.toordinal(), str(tx.id))
+
+
+def _sort_key(key: SortKey) -> Callable[[Transaction], tuple[int | str, ...]]:
+    if key is SortKey.BOOKING_DATE_DESC:
+        return lambda tx: (-tx.booking_date.toordinal(), str(tx.id))
+    if key is SortKey.BOOKING_DATE_ASC:
+        return lambda tx: (tx.booking_date.toordinal(), str(tx.id))
+    if key is SortKey.AMOUNT_ASC:
+        return lambda tx: (tx.amount_cents, *_tiebreak(tx))
+    return lambda tx: (-tx.amount_cents, *_tiebreak(tx))
 
 
 def sort_transactions(transactions: Sequence[Transaction], key: SortKey) -> list[Transaction]:
     """Stabile Sortierung; bei Gleichstand nach booking_date absteigend, dann id."""
-    raise NotImplementedError
+    # sorted() ist stabil: https://docs.python.org/3/howto/sorting.html#sort-stability-and-complex-sorts
+    return sorted(transactions, key=_sort_key(key))
 
 
 def paginate(transactions: Sequence[Transaction], limit: int, offset: int) -> Page:
     """limit 1..MAX_LIMIT, offset >= 0; ungültige Werte -> ValueError."""
-    raise NotImplementedError
+    if not 1 <= limit <= MAX_LIMIT:
+        raise ValueError(f"limit muss zwischen 1 und {MAX_LIMIT} liegen (erhalten: {limit}).")
+    if offset < 0:
+        raise ValueError(f"offset darf nicht negativ sein (erhalten: {offset}).")
+    return Page(items=list(transactions[offset : offset + limit]), total=len(transactions))
+
+
+_CATEGORY_ORDER = {category: index for index, category in enumerate(Category)}
 
 
 def summarize_by_category(transactions: Sequence[Transaction]) -> CategorySummary:
@@ -72,4 +105,14 @@ def summarize_by_category(transactions: Sequence[Transaction]) -> CategorySummar
     je Kategorie; eine manuell zugewiesene Erstattung (positiver Betrag) mindert die Summe.
     Kategorien ohne Transaktionen erscheinen nicht. Sortierung absteigend nach total_cents.
     """
-    raise NotImplementedError
+    sums: dict[Category, int] = {}
+    counts: dict[Category, int] = {}
+    for tx in transactions:
+        if tx.category is Category.INCOME:
+            continue
+        sums[tx.category] = sums.get(tx.category, 0) - tx.amount_cents
+        counts[tx.category] = counts.get(tx.category, 0) + 1
+    items = [CategoryTotal(category=c, total_cents=sums[c], transaction_count=counts[c]) for c in sums]
+    # Gleichstand deterministisch nach der Reihenfolge der Kategorien (architecture.md 7.2).
+    items.sort(key=lambda item: (-item.total_cents, _CATEGORY_ORDER[item.category]))
+    return CategorySummary(items=items, total_cents=sum(item.total_cents for item in items))
