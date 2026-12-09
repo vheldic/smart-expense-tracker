@@ -162,8 +162,12 @@ def test_serves_frontend_without_hiding_api(make_client: AppFactory, dist: Path)
 
 
 def test_api_runs_without_frontend(client: TestClient) -> None:
-    assert client.get("/").json()["code"] == "NOT_FOUND"
+    # Agent G: statt JSON-404 eine verständliche Hinweisseite mit den Build-Befehlen.
+    index = client.get("/")
+    assert index.status_code == 503 and index.headers["content-type"].startswith("text/html")
+    assert "npm run build" in index.text
     assert client.get("/api/v1/categories").status_code == 200
+    assert client.get("/api/v1/nichts").json()["code"] == "NOT_FOUND"
 
 
 def test_openapi_document_is_served(client: TestClient) -> None:

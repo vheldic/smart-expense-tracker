@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from expense_tracker.adapters.inbound.http.dependencies import ApiDependencies
@@ -20,6 +20,19 @@ logger = logging.getLogger("expense_tracker.http")
 API_TITLE = "Smart Expense Tracker API"
 API_VERSION = "1.0.0"
 IMPORT_PATH = "/api/v1/imports"
+
+# Hinweisseite, wenn `frontend/dist` fehlt (z. B. frisch geklont, `npm run build` vergessen).
+FRONTEND_MISSING_HTML = """<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Smart Expense Tracker</title></head>
+<body style="font-family: sans-serif; max-width: 40rem; margin: 3rem auto;">
+<h1>Oberfläche noch nicht gebaut</h1>
+<p>Das Backend läuft, aber das gebaute Frontend (<code>frontend/dist</code>) wurde nicht gefunden.
+Bitte einmal im Ordner <code>frontend</code> ausführen:</p>
+<pre>npm ci
+npm run build</pre>
+<p>Danach das Backend neu starten (<code>expense-tracker</code>) und diese Seite neu laden.</p>
+</body></html>
+"""
 
 
 def create_app(deps: ApiDependencies) -> FastAPI:
@@ -65,6 +78,11 @@ def _mount_frontend(app: FastAPI, dist: Path | None) -> None:
             "für die Oberfläche einmal `cd frontend && npm run build` ausführen.",
             dist,
         )
+
+        @app.get("/", include_in_schema=False)
+        def frontend_missing() -> HTMLResponse:
+            return HTMLResponse(FRONTEND_MISSING_HTML, status_code=503)
+
         return
     assets = dist / "assets"
     if assets.is_dir():

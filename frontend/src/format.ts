@@ -52,6 +52,7 @@ const FIELD_LABELS: Record<string, string> = {
   date: 'Datum',
   bookingDate: 'Datum',
   description: 'Buchungstext',
+  text: 'Partner/Buchungstext',
   counterparty: 'Partner',
   currency: 'Währung',
   category: 'Kategorie',

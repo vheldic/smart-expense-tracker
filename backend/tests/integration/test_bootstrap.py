@@ -7,7 +7,13 @@ from pathlib import Path
 import pytest
 
 from expense_tracker.bootstrap import main as main_module
-from expense_tracker.bootstrap.config import ConfigError, load_environment, load_settings, parse_dotenv
+from expense_tracker.bootstrap.config import (
+    DEFAULT_DB_PATH,
+    ConfigError,
+    load_environment,
+    load_settings,
+    parse_dotenv,
+)
 from expense_tracker.bootstrap.keygen import generate_key
 from expense_tracker.bootstrap.keygen import main as keygen_main
 
@@ -51,8 +57,58 @@ def test_defaults_without_anything(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     monkeypatch.chdir(tmp_path)
     settings = load_settings(load_environment({}, []))
     assert (settings.host, settings.port, settings.max_upload_mb) == ("127.0.0.1", 8000, 10)
-    assert settings.db_path == (tmp_path / "data" / "expenses.db").resolve()
+    assert settings.db_path == DEFAULT_DB_PATH.resolve()
+    assert settings.db_path.parts[-2:] == ("data", "expenses.db")
     assert settings.frontend_dist.parts[-2:] == ("frontend", "dist")
+
+
+def test_default_db_path_does_not_depend_on_working_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Agent G, Fehler G1: Ohne SET_DB_PATH landete die DB im jeweiligen Startordner (Repo-Wurzel vs. backend/)
+    # -> nach einem Start aus einem anderen Ordner wirkte die App leer („Daten weg“).
+    dotenv = tmp_path / ".env"
+    dotenv.write_text(f"SET_MASTER_KEY={TEST_KEY}\n", encoding="utf-8")
+    paths = set()
+    for folder in (tmp_path, tmp_path / "backend", tmp_path / "anderswo"):
+        folder.mkdir(exist_ok=True)
+        monkeypatch.chdir(folder)
+        paths.add(load_settings(load_environment({}, [dotenv])).db_path)
+    assert paths == {DEFAULT_DB_PATH.resolve()}
+
+
+@pytest.mark.parametrize(
+    ("encoded", "label"),
+    [
+        (b"SET_MASTER_KEY=%s\r\nSET_PORT=8001\r\n", "UTF-8 ohne BOM, CRLF"),
+        (b"\xef\xbb\xbfSET_MASTER_KEY=%s\r\nSET_PORT=8001\r\n", "UTF-8 mit BOM (PowerShell 5.1 Out-File -Encoding utf8)"),
+        ("\ufeffSET_MASTER_KEY=%s\r\nSET_PORT=8001\r\n", "UTF-16 LE (PowerShell 5.1 >)"),
+    ],
+)
+def test_dotenv_written_on_windows_is_read(tmp_path: Path, encoded: bytes | str, label: str) -> None:
+    # Agent G, Fehler G2: BOM machte aus dem ersten Namen „\ufeffSET_MASTER_KEY“ (Schlüssel „fehlt“),
+    # UTF-16 führte zu einem UnicodeDecodeError-Traceback beim Start.
+    dotenv = tmp_path / ".env"
+    if isinstance(encoded, str):
+        dotenv.write_bytes((encoded % TEST_KEY).encode("utf-16-le"))
+    else:
+        dotenv.write_bytes(encoded % TEST_KEY.encode("ascii"))
+    env = load_environment({}, [dotenv])
+    assert env.get("SET_MASTER_KEY") == TEST_KEY, label
+    assert load_settings(env).port == 8001
+
+
+def test_unreadable_dotenv_aborts_with_message(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                               capsys: pytest.CaptureFixture[str]) -> None:
+    dotenv = tmp_path / ".env"
+    dotenv.write_bytes(b"SET_MASTER_KEY=\xff\xfe\xfa\n")
+    with pytest.raises(ConfigError, match="keine gültige Textdatei"):
+        load_environment({}, [dotenv])
+    monkeypatch.setattr(main_module, "load_environment", lambda: load_environment({}, [dotenv]))
+    with pytest.raises(SystemExit) as exc:
+        main_module.build_app()
+    assert exc.value.code == main_module.EXIT_CONFIG_ERROR
+    assert "Start abgebrochen" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

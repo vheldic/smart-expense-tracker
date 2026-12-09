@@ -30,9 +30,14 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
-# Laufzeitdaten (verschlüsselte DB)
-data/
+# Laufzeitdaten (verschlüsselte DB). Nur die Laufzeitordner, NICHT jedes „data/“ –
+# sonst fehlt z. B. tests/domain/data/nfr3_labeled.csv im Repository (Agent G, Fehler G3).
+/data/
+/backend/data/
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
 # Frontend
 node_modules/
 frontend/dist/

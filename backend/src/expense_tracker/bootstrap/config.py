@@ -3,14 +3,19 @@
 Zusätzlich wird – ohne weitere Bibliothek – eine `.env`-Datei gelesen, falls vorhanden. Gesucht wird in dieser
 Reihenfolge: aktuelles Arbeitsverzeichnis, `backend/`, Repository-Wurzel. Echte Umgebungsvariablen haben Vorrang
 vor allen `.env`-Dateien, eine früher gefundene Datei hat Vorrang vor einer später gefundenen.
-Ein relativer `SET_DB_PATH` aus einer `.env`-Datei gilt relativ zum Ordner dieser Datei, sonst relativ zum
-Arbeitsverzeichnis.
+Ein relativer `SET_DB_PATH` aus einer `.env`-Datei gilt relativ zum Ordner dieser Datei, aus einer echten
+Umgebungsvariable relativ zum Arbeitsverzeichnis. Fehlt `SET_DB_PATH` ganz, liegt die Datenbank immer in
+`<Repository>/data/expenses.db` – unabhängig davon, aus welchem Ordner die App gestartet wird.
+
+Die `.env`-Datei darf UTF-8 (mit oder ohne BOM) oder UTF-16 mit BOM sein. Windows PowerShell 5.1 schreibt mit
+`>` bzw. `Out-File` UTF-16 bzw. UTF-8 mit BOM; beides wird erkannt.
 
 Format der `.env`-Datei: `NAME=Wert` pro Zeile, `#` leitet Kommentare ein, optional `export ` davor,
 Werte optional in einfachen oder doppelten Anführungszeichen.
 """
 from __future__ import annotations
 
+import codecs
 import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -22,6 +27,7 @@ ALLOWED_BIND_HOSTS = frozenset({"127.0.0.1", "localhost"})
 # Gilt für die (editierbare) Installation aus dem Repository.
 _BACKEND_DIR = Path(__file__).resolve().parents[3]
 _REPO_ROOT = Path(__file__).resolve().parents[4]
+DEFAULT_DB_PATH = _REPO_ROOT / "data" / "expenses.db"
 
 
 class ConfigError(Exception):
@@ -61,6 +67,23 @@ def parse_dotenv(text: str) -> dict[str, str]:
     return values
 
 
+def read_dotenv_file(path: Path) -> str:
+    """Liest eine `.env`-Datei; erkennt UTF-8 (mit/ohne BOM) und UTF-16 mit BOM.
+
+    BOM-Erkennung über die Codecs der Standardbibliothek:
+    https://docs.python.org/3/library/codecs.html#encodings-and-unicode
+    """
+    raw = path.read_bytes()
+    encoding = "utf-16" if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) else "utf-8-sig"
+    try:
+        return raw.decode(encoding)
+    except UnicodeDecodeError:
+        raise ConfigError(
+            f"Die Datei {path} ist keine gültige Textdatei (erwartet UTF-8). Bitte die Datei neu anlegen, "
+            "z. B. mit einem Texteditor als „UTF-8“ speichern."
+        ) from None
+
+
 def default_dotenv_locations() -> list[Path]:
     seen: list[Path] = []
     for folder in (Path.cwd(), _BACKEND_DIR, _REPO_ROOT):
@@ -92,7 +115,7 @@ def load_environment(
     for path in files:
         if not path.is_file():
             continue
-        for name, value in parse_dotenv(path.read_text(encoding="utf-8")).items():
+        for name, value in parse_dotenv(read_dotenv_file(path)).items():
             if name not in values:
                 values[name] = value
                 origin[name] = path.parent
@@ -120,7 +143,8 @@ def load_settings(env: Environment) -> Settings:
         raise ConfigError(
             f"SET_HOST={host} ist nicht erlaubt. Das Backend bindet nur lokal an 127.0.0.1 oder localhost (ADR-024)."
         )
-    db_raw = Path(str(env.get("SET_DB_PATH", "./data/expenses.db"))).expanduser()
+    db_setting = env.get("SET_DB_PATH")
+    db_raw = Path(db_setting).expanduser() if db_setting else DEFAULT_DB_PATH
     if not db_raw.is_absolute():
         db_raw = env.origin.get("SET_DB_PATH", Path.cwd()) / db_raw
     dist_raw = env.get("SET_FRONTEND_DIST")

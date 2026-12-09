@@ -23,8 +23,8 @@ def _fail(message: str) -> None:
 
 def build_app() -> tuple[FastAPI, str, int]:
     """Liest die Konfiguration, verdrahtet alles und gibt (App, Host, Port) zurück. Bricht bei Fehlern ab."""
-    env = load_environment()
     try:
+        env = load_environment()
         settings = load_settings(env)
         container = build_container(settings, env.values)
     except ConfigError as exc:
