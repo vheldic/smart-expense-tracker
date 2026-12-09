@@ -353,6 +353,7 @@ Akzeptiert dieselben Filter wie die Transaktionsliste, damit die Summen immer zu
 | `IMPORT_INVALID_ROWS` | 422 | Zeilen mit ungültigem Datum, Betrag oder Text; Details in `errors` |
 | `ACCOUNT_NOT_FOUND` | 404 | Unbekanntes Konto |
 | `ACCOUNT_NAME_TAKEN` | 409 | Name bereits vergeben |
+| `IMPORT_CONFLICT` | 409 | Gleichzeitiger Import derselben Buchungen; nichts gespeichert, erneut versuchen (Ergänzung Review F) |
 | `TRANSACTION_NOT_FOUND` | 404 | Unbekannte Transaktion |
 | `CATEGORY_NOT_ASSIGNABLE` | 422 | `INCOME` oder `UNKNOWN` per Hand gesetzt |
 | `VALIDATION_ERROR` | 422 | Ungültige Parameter oder Body |

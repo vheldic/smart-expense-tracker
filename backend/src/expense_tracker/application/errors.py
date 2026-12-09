@@ -48,6 +48,16 @@ class ImportFailed(ApplicationError):
         self.errors: list[RowError] = errors or []
 
 
+class ImportConflict(ApplicationError):
+    """Ein gleichzeitiger Import hat dieselben Buchungen schon gespeichert; nichts wurde gespeichert.
+
+    Ergänzung Review F (additiv, docs/agent-log/F-review.md): Prüfung auf vorhandene Fingerabdrücke und
+    Speichern sind getrennte Schritte. Ein erneuter Versuch überspringt die Buchungen als Duplikate.
+    """
+
+    code = "IMPORT_CONFLICT"
+
+
 class MissingKeyError(ApplicationError):
     """Kein Schlüssel konfiguriert – Start abbrechen (ADR-018)."""
 

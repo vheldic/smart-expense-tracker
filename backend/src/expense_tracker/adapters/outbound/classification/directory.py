@@ -1,8 +1,8 @@
 """Händlerverzeichnis aus `merchants.json` (ADR-015, ADR-020). Implementiert den Port `MerchantDirectory`.
 
 Format: Liste von {"pattern": "...", "category": "<Ausgabenkategorie>"}.
-Muster werden in der Domäne als ganze Wörter gesucht; `*` am Anfang/Ende hebt die Wortgrenze auf
-(siehe domain/categorization.py).
+Muster werden in der Domäne als ganze Wörter gesucht; `*` am Anfang/Ende hebt die Wortgrenze auf,
+`~` am Anfang verlangt Händlerkontext (Name ist auch ein Personenname, siehe domain/categorization.py).
 """
 from __future__ import annotations
 
@@ -51,7 +51,8 @@ def _parse(data: object) -> tuple[MerchantEntry, ...]:
     seen: dict[str, int] = {}
     for index, item in enumerate(data):
         entry = _parse_entry(index, item)
-        key = normalize_text(None, entry.pattern)
+        # `~` ändert nur die Trefferbedingung, nicht den Namen: „hofer“ und „~hofer“ sind doppelt.
+        key = normalize_text(None, entry.pattern.removeprefix("~"))
         if key in seen:
             raise InvalidMerchantDirectory(
                 f"Eintrag {index}: Muster „{key}“ ist doppelt (schon in Eintrag {seen[key]})."
@@ -66,7 +67,7 @@ def _parse_entry(index: int, item: object) -> MerchantEntry:
         raise InvalidMerchantDirectory(f"Eintrag {index}: Objekt mit pattern und category erwartet.")
     pattern = item.get("pattern")
     raw_category = item.get("category")
-    if not isinstance(pattern, str) or not pattern.strip().strip("*").strip():
+    if not isinstance(pattern, str) or not pattern.strip().removeprefix("~").strip().strip("*").strip():
         raise InvalidMerchantDirectory(f"Eintrag {index}: pattern fehlt oder ist leer.")
     try:
         category = Category(raw_category)

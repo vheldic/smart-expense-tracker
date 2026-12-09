@@ -109,7 +109,7 @@ async def _read_limited(file: UploadFile, max_bytes: int) -> bytes:
     "/imports",
     response_model=ImportResultOut,
     tags=["imports"],
-    responses=_problem(404, 413, 415, 422),
+    responses=_problem(404, 409, 413, 415, 422),
 )
 async def import_file(
     d: Deps,

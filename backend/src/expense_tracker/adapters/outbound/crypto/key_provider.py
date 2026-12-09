@@ -16,9 +16,8 @@ from expense_tracker.application.errors import MissingKeyError
 KEY_LENGTH_BYTES = 32
 
 _HOW_TO_GENERATE = (
-    "Einen neuen Schlüssel erzeugen mit: "
-    'python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())" '
-    "und in der .env-Datei eintragen (siehe .env.example). "
+    "Einen neuen Schlüssel erzeugen mit: python -m expense_tracker.bootstrap.keygen "
+    "und als SET_MASTER_KEY in der .env-Datei eintragen (siehe .env.example). "
     "Achtung: Für eine bestehende Datenbank muss der ursprüngliche Schlüssel verwendet werden."
 )
 

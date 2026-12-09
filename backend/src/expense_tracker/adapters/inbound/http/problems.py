@@ -33,6 +33,7 @@ _CODES: dict[str, tuple[int, str]] = {
     "IMPORT_INVALID_ROWS": (422, "Import fehlgeschlagen"),
     "ACCOUNT_NOT_FOUND": (404, "Konto nicht gefunden"),
     "ACCOUNT_NAME_TAKEN": (409, "Kontoname bereits vergeben"),
+    "IMPORT_CONFLICT": (409, "Import-Konflikt"),  # Ergänzung Review F (docs/agent-log/F-review.md)
     "TRANSACTION_NOT_FOUND": (404, "Transaktion nicht gefunden"),
     "CATEGORY_NOT_ASSIGNABLE": (422, "Kategorie nicht zuweisbar"),
     "VALIDATION_ERROR": (422, "Ungültige Eingabe"),

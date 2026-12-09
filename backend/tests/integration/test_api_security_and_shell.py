@@ -23,7 +23,15 @@ def test_allowed_hosts(client: TestClient, host: str) -> None:
     assert client.get("/health", headers={"host": host}).status_code == 200
 
 
-@pytest.mark.parametrize("host", ["evil.example", "evil.example:8000", "127.0.0.1.evil.example", "0.0.0.0:8000", ""])
+@pytest.mark.parametrize(
+    "host",
+    [
+        "evil.example", "evil.example:8000", "127.0.0.1.evil.example", "0.0.0.0:8000", "",
+        # Review F: Port-Teil wurde nicht geprüft – alles nach dem letzten „:“ wurde abgeschnitten.
+        "localhost:8000@evil.example", "localhost:evil.example", "127.0.0.1:", "localhost:99999999",
+        "[::1]:8000", "localhost.:8000", "127.0.0.1:8000:8000",
+    ],
+)  # fmt: skip
 def test_foreign_host_rejected(client: TestClient, host: str) -> None:
     response = client.get("/api/v1/accounts", headers={"host": host})
     assert response.status_code == 400

@@ -6,6 +6,7 @@ https://www.starlette.io/middleware/#pure-asgi-middleware
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Iterable
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -17,12 +18,19 @@ logger = logging.getLogger("expense_tracker.http")
 ALLOWED_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "localhost"})
 
 
+# Host-Header = uri-host [ ":" port ], port = *DIGIT (RFC 9110, 7.2 und RFC 3986, 3.2.3):
+# https://www.rfc-editor.org/rfc/rfc9110.html#section-7.2
+# Streng: Name ohne „:“, „@“, „/“; Port 1–5 Ziffern. Alles andere ergibt "" und wird abgelehnt.
+_HOST_HEADER = re.compile(r"(?P<name>\[[0-9a-f:.]+\]|[^:@/\[\]\s]+)(?::(?P<port>\d{1,5}))?")
+
+
 def host_name(header_value: str) -> str:
-    """`127.0.0.1:8000` -> `127.0.0.1`; `localhost` -> `localhost`. IPv6-Literale (`[::1]:8000`) bleiben in Klammern."""
-    value = header_value.strip().lower()
-    if value.startswith("["):
-        return value.split("]", 1)[0] + "]"
-    return value.rsplit(":", 1)[0] if ":" in value else value
+    """`127.0.0.1:8000` -> `127.0.0.1`; `localhost` -> `localhost`; `[::1]:8000` -> `[::1]`.
+
+    Ungültige Werte (z. B. `localhost:8000@evil.example`, `localhost:abc`) -> "" (nie erlaubt).
+    """
+    found = _HOST_HEADER.fullmatch(header_value.strip().lower())
+    return found["name"] if found else ""
 
 
 class HostCheckMiddleware:

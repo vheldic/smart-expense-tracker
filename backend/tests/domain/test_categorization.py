@@ -143,3 +143,51 @@ class TestNeverIncomeForExpenses:
         directory = (MerchantEntry("arbeitgeber", Category.INCOME),)
         result = categorize("ARBEITGEBER", "", -100, directory)
         assert result[0] is not Category.INCOME
+
+
+class TestNeedsMerchantContext:
+    """Review F: `~` vor einem Muster = Name, der auch ein Personenname ist; trifft nur mit Händlerkontext."""
+
+    AMBIGUOUS = (MerchantEntry("~hofer", G), MerchantEntry("~zara", Category.SHOPPING))
+
+    def cat(self, cp: str | None, desc: str, amount: int = -1000) -> tuple[Category, CategorySource]:
+        return categorize(cp, desc, amount, self.AMBIGUOUS)
+
+    def test_person_transfer_is_not_a_hit(self) -> None:
+        assert self.cat("Maria Hofer", "Rueckzahlung Konzertkarten") == (Category.UNKNOWN, CategorySource.AUTO)
+
+    def test_person_transfer_inflow_is_income_not_refund(self) -> None:
+        assert self.cat("Maria Hofer", "Rueckzahlung", 4500) == (Category.INCOME, CategorySource.AUTO)
+
+    @pytest.mark.parametrize("cp", ["HOFER DANKT 0123", "HOFER FIL. 4711 WIEN", "Hofer Filiale 12", "HOFER KG"])
+    def test_merchant_suffix_after_name_is_context(self, cp: str) -> None:
+        assert self.cat(cp, "") == (G, CategorySource.RULE)
+
+    @pytest.mark.parametrize("desc", ["POS 12,00 AT K1 HOFER 4711 WIEN", "K2 07.10. 14:22 HOFER 2201 1100 WIEN",
+                                      "Kartenzahlung HOFER 0815"])
+    def test_card_payment_marker_is_context(self, desc: str) -> None:
+        assert self.cat(None, desc) == (G, CategorySource.RULE)
+
+    @pytest.mark.parametrize("cp", ["HOFER", "HOFER 0123", "Hofer #12"])
+    def test_counterparty_that_is_only_the_name_is_context(self, cp: str) -> None:
+        assert self.cat(cp, "Einkauf") == (G, CategorySource.RULE)
+
+    def test_surname_first_person_is_not_a_hit(self) -> None:
+        assert self.cat("Hofer Maria", "Rueckzahlung") == (Category.UNKNOWN, CategorySource.AUTO)
+
+    def test_web_shop_domain_is_context(self) -> None:
+        assert self.cat(None, "ZARA.COM BESTELLUNG 998877") == (Category.SHOPPING, CategorySource.RULE)
+
+    def test_legal_form_in_counterparty_is_context(self) -> None:
+        assert self.cat("Zara Oesterreich Clothing GmbH", "Bestellung") == (Category.SHOPPING, CategorySource.RULE)
+
+    def test_marker_does_not_change_word_boundaries(self) -> None:
+        assert self.cat("HOFERS BIOLADEN KG", "") == (Category.UNKNOWN, CategorySource.AUTO)
+
+    def test_pos_inside_a_word_is_no_context(self) -> None:
+        assert self.cat("Maria Hofer", "Position 3 Rueckzahlung") == (Category.UNKNOWN, CategorySource.AUTO)
+
+    def test_marker_is_ignored_for_length_ranking(self) -> None:
+        directory = (MerchantEntry("~hofer", G), MerchantEntry("hofer telekom", Category.HOUSING_UTILITIES))
+        assert categorize("HOFER TELEKOM GMBH", "", -1000, directory) == (
+            Category.HOUSING_UTILITIES, CategorySource.RULE)

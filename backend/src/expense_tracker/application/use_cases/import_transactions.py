@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 from expense_tracker.application.errors import NotFound
@@ -16,7 +17,7 @@ from expense_tracker.application.ports import (
 )
 from expense_tracker.domain.categories import Category
 from expense_tracker.domain.categorization import categorize
-from expense_tracker.domain.entities import ParsedRow, Transaction
+from expense_tracker.domain.entities import MerchantEntry, ParsedRow, Transaction
 from expense_tracker.domain.fingerprint import canonical_fingerprint_input, normalize_text, occurrence_numbers
 
 
@@ -62,24 +63,10 @@ class ImportTransactions:
         #    werden nicht angefasst (ADR-022).
         now = self._clock.now()
         directory = self._merchants.entries()
-        items: list[tuple[Transaction, str]] = []
-        for row, fingerprint in new_rows:
-            category, source = categorize(row.counterparty, row.description, row.amount_cents, directory)
-            transaction = Transaction(
-                id=self._ids.new_id(),
-                account_id=account_id,
-                booking_date=row.booking_date,
-                amount_cents=row.amount_cents,
-                counterparty=row.counterparty,
-                description=row.description,
-                category=category,
-                category_source=source,
-                imported_at=now,
-                updated_at=now,
-            )
-            items.append((transaction, fingerprint))
+        items = [(self._new_transaction(account_id, row, directory, now), fp) for row, fp in new_rows]
 
-        # 4. Alles auf einmal speichern (ganz oder gar nicht).
+        # 4. Alles auf einmal speichern (ganz oder gar nicht). Hat ein gleichzeitiger Import dieselben Buchungen
+        #    inzwischen gespeichert, wirft der Speicher ImportConflict (409, Review F).
         if items:
             self._repository.add_transactions(items)
 
@@ -89,6 +76,23 @@ class ImportTransactions:
             imported=len(items),
             skipped_duplicates=len(rows) - len(items),
             unknown=sum(1 for tx, _ in items if tx.category is Category.UNKNOWN),
+        )
+
+    def _new_transaction(
+        self, account_id: UUID, row: ParsedRow, directory: Sequence[MerchantEntry], now: datetime
+    ) -> Transaction:
+        category, source = categorize(row.counterparty, row.description, row.amount_cents, directory)
+        return Transaction(
+            id=self._ids.new_id(),
+            account_id=account_id,
+            booking_date=row.booking_date,
+            amount_cents=row.amount_cents,
+            counterparty=row.counterparty,
+            description=row.description,
+            category=category,
+            category_source=source,
+            imported_at=now,
+            updated_at=now,
         )
 
     def _fingerprints(self, account_id: UUID, rows: Sequence[ParsedRow]) -> list[str]:

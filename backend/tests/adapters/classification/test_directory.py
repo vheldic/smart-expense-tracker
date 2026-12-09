@@ -116,3 +116,100 @@ class TestValidation:
         path.write_text("[{", encoding="utf-8")
         with pytest.raises(InvalidMerchantDirectory):
             JsonMerchantDirectory(path).entries()
+
+
+class TestNamesThatAreAlsoSurnames:
+    """Review F: Händlernamen, die zugleich Vor-/Familiennamen sind, dürfen Personen-Überweisungen nicht kategorisieren."""
+
+    @pytest.fixture(scope="class")
+    def entries(self):
+        return JsonMerchantDirectory().entries()
+
+    @pytest.mark.parametrize(
+        ("counterparty", "description", "amount"),
+        [
+            ("Maria Hofer", "Rueckzahlung Konzertkarten", -4500),
+            ("Maria Hofer", "Rueckzahlung Konzertkarten", 4500),  # Eingang: darf nicht als BILLA-artige Erstattung zählen
+            ("Josef Felber", "Rueckzahlung Auslage", -5000),
+            ("Anna Doppler", "Geschenk", -2000),
+            ("Peter Anker", "Ueberweisung", -1000),
+            ("Karl Leiner", "Ueberweisung", -1000),
+            ("Eva Sacher", "Anteil Urlaub", -1000),
+            ("Lisa Demel", "Nachhilfe", -1000),
+            ("Penny Huber", "Danke", -1000),
+            ("Aida Kovac", "Babysitting", -3000),
+            ("Zara Ahmed", "Nachhilfe", -2000),
+            ("Thalia Gruber", "Ueberweisung", -1000),
+            ("Michael Douglas", "Anteil Urlaub", -1000),
+            ("Conrad Steiner", "Ueberweisung", -1000),
+            ("Hofer Maria", "Rueckzahlung", -1000),
+        ],
+    )
+    def test_transfer_to_person_is_not_a_merchant_hit(
+        self, entries, counterparty: str, description: str, amount: int
+    ) -> None:
+        _, source = categorize(counterparty, description, amount, entries)
+        assert source is not CategorySource.RULE
+
+    @pytest.mark.parametrize(
+        ("counterparty", "description", "expected"),
+        [
+            ("HOFER DANKT 0123", "POS 27,63 AT K1 10.10. 16:20 HOFER DANKT 0123 1030 WIEN", Category.GROCERIES),
+            ("HOFER DANKT 0123", "", Category.GROCERIES),
+            ("HOFER FIL. 4711 WIEN", "", Category.GROCERIES),
+            (None, "POS 12,00 AT K1 HOFER FIL. 4711 WIEN", Category.GROCERIES),
+            (None, "K1 07.10. 14:22 HOFER 2201 1100 WIEN", Category.GROCERIES),
+            ("HOFER KG", "Online-Bestellung 4711", Category.GROCERIES),
+            ("Hofer Telekom", "Rechnung 10/2026", Category.HOUSING_UTILITIES),
+            ("PENNY DANKT 3344", "POS 8,47 AT K1 12.10. 20:41 PENNY 3344 1160 WIEN", Category.GROCERIES),
+            (None, "POS 6,90 AT K1 14.10. 07:12 FELBER 1070 WIEN", Category.GROCERIES),
+            (None, "POS 61,02 AT K1 21.10. DOPPLER 4711 4020 LINZ", Category.TRANSPORT),
+            ("Zara Oesterreich Clothing GmbH", "Bestellung 12345", Category.SHOPPING),
+            (None, "ZARA.COM BESTELLUNG 998877", Category.SHOPPING),
+            ("Thalia Buch & Medien GmbH", "Rechnung 4711", Category.SHOPPING),
+            (None, "POS 19,90 AT K1 03.11. DOUGLAS 1010 WIEN", Category.SHOPPING),
+            ("THALIA", "Thalia Wien Mitte", Category.SHOPPING),  # Kreditkarte: kein POS-Hinweis
+            ("DOUGLAS", "Douglas Wien Mariahilf", Category.SHOPPING),
+        ],
+    )
+    def test_real_store_purchase_is_still_recognised(
+        self, entries, counterparty: str | None, description: str, expected: Category
+    ) -> None:
+        assert categorize(counterparty, description, -1000, entries) == (expected, CategorySource.RULE)
+
+    def test_salary_from_person_named_like_merchant_stays_income(self, entries) -> None:
+        assert categorize("Max Hofer", "Gehalt 10/2026", 100000, entries)[0] is Category.INCOME
+
+    @pytest.mark.parametrize(
+        "description",
+        [
+            "POS 4,20 AT K1 15.10. 07:55 BAECKEREI GRUBER 4820 BAD ISCHL",
+            "POS 32,00 AT K1 18.10. 21:10 GASTHOF POST 8990 BAD AUSSEE",
+        ],
+    )
+    def test_place_name_bad_is_not_a_leisure_hit(self, entries, description: str) -> None:
+        assert categorize(None, description, -1000, entries)[0] is not Category.ENTERTAINMENT_LEISURE
+
+    @pytest.mark.parametrize("description", ["POS 5,90 AT K1 HALLENBAD HIETZING", "POS 4,50 AT K1 STRANDBAD GAENSEHAEUFEL"])
+    def test_public_baths_are_still_leisure(self, entries, description: str) -> None:
+        assert categorize(None, description, -590, entries)[0] is Category.ENTERTAINMENT_LEISURE
+
+
+class TestContextMarkerValidation:
+    def test_context_marker_is_accepted(self, tmp_path: Path) -> None:
+        path = write(tmp_path, [{"pattern": "~hofer", "category": "GROCERIES"}])
+        assert JsonMerchantDirectory(path).entries() == (MerchantEntry("~hofer", Category.GROCERIES),)
+
+    @pytest.mark.parametrize("pattern", ["~", "~*", " ~ "])
+    def test_marker_alone_is_rejected(self, tmp_path: Path, pattern: str) -> None:
+        path = write(tmp_path, [{"pattern": pattern, "category": "GROCERIES"}])
+        with pytest.raises(InvalidMerchantDirectory):
+            JsonMerchantDirectory(path).entries()
+
+    def test_same_name_with_and_without_marker_is_a_duplicate(self, tmp_path: Path) -> None:
+        path = write(tmp_path, [
+            {"pattern": "hofer", "category": "GROCERIES"},
+            {"pattern": "~hofer", "category": "GROCERIES"},
+        ])
+        with pytest.raises(InvalidMerchantDirectory, match="hofer"):
+            JsonMerchantDirectory(path).entries()

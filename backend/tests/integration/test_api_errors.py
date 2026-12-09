@@ -210,6 +210,25 @@ def test_internal_error_hides_details(make_client: AppFactory, monkeypatch: pyte
     assert "geheimer Pfad" in caplog.text  # serverseitig geloggt
 
 
+def test_concurrent_import_race_is_conflict_not_internal_error(client: TestClient) -> None:
+    """Review F: Zwei gleichzeitige Importe derselben Datei. Beide sehen die Fingerabdrücke noch nicht
+    (Prüfung und Speichern sind getrennte Schritte), der zweite scheitert am UNIQUE-Index.
+    Simuliert, indem die Vorabprüfung „nichts vorhanden“ meldet."""
+    giro = create_account(client, "Girokonto")
+    assert upload(client, giro, "george-girokonto-2026-10.csv").status_code == 200
+    repository = client.app.state.deps.import_transactions._repository
+    original = repository.existing_fingerprints
+    repository.existing_fingerprints = lambda fingerprints: set()
+    try:
+        body = assert_problem(upload(client, giro, "george-girokonto-2026-10.csv"), 409, "IMPORT_CONFLICT")
+    finally:
+        repository.existing_fingerprints = original
+    assert "erneut" in body["detail"]
+    assert client.get("/api/v1/transactions", params={"limit": 500}).json()["total"] == 60  # nichts doppelt
+    # Wiederholen löst den Konflikt: alles wird als Duplikat übersprungen.
+    assert upload(client, giro, "george-girokonto-2026-10.csv").json()["skippedDuplicates"] == 60
+
+
 def test_unknown_route_and_method_are_problems(client: TestClient) -> None:
     assert_problem(client.get("/api/v1/gibt-es-nicht"), 404, "NOT_FOUND")
     assert_problem(client.delete("/api/v1/accounts"), 405, "METHOD_NOT_ALLOWED")
@@ -221,6 +240,7 @@ def test_all_codes_of_8_8_are_covered_by_this_module() -> None:
         "IMPORT_UNSUPPORTED_FILE_TYPE", "FILE_TOO_LARGE", "IMPORT_FILE_UNREADABLE", "IMPORT_EMPTY_FILE",
         "IMPORT_MISSING_COLUMNS", "IMPORT_INVALID_ROWS", "ACCOUNT_NOT_FOUND", "ACCOUNT_NAME_TAKEN",
         "TRANSACTION_NOT_FOUND", "CATEGORY_NOT_ASSIGNABLE", "VALIDATION_ERROR", "INTERNAL_ERROR",
+        "IMPORT_CONFLICT",  # Ergänzung Review F
     ]  # fmt: skip
     with open(__file__, encoding="utf-8") as handle:
         source = handle.read()

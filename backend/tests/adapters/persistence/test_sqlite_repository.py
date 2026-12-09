@@ -12,7 +12,7 @@ import pytest
 
 from expense_tracker.adapters.outbound.crypto import AesGcmCipher, EnvKeyProvider
 from expense_tracker.adapters.outbound.persistence import DuplicateFingerprintError, SqliteRepository
-from expense_tracker.application.errors import ApplicationError, DecryptionError, NotFound
+from expense_tracker.application.errors import ApplicationError, DecryptionError, ImportConflict, NotFound
 from expense_tracker.domain.categories import Category, CategorySource
 from expense_tracker.domain.entities import Account, Transaction
 
@@ -154,6 +154,8 @@ def test_duplicate_fingerprint_rolls_back_everything(repo: SqliteRepository) -> 
     with pytest.raises(DuplicateFingerprintError) as info:
         repo.add_transactions(batch)
     assert isinstance(info.value, ApplicationError)
+    assert isinstance(info.value, ImportConflict)  # Review F: eigener Code statt INTERNAL_ERROR
+    assert info.value.code == "IMPORT_CONFLICT"
     assert repo.list_transactions() == [existing]
     assert repo.existing_fingerprints(["fp-new-1", "fp-new-3"]) == set()
 

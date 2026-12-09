@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, Self
 from uuid import UUID
 
-from expense_tracker.application.errors import ApplicationError, DecryptionError, NotFound
+from expense_tracker.application.errors import ApplicationError, DecryptionError, ImportConflict, NotFound
 from expense_tracker.application.ports import Cipher
 from expense_tracker.domain.categories import Category, CategorySource
 from expense_tracker.domain.entities import Account, Transaction
@@ -54,10 +54,11 @@ CREATE TABLE IF NOT EXISTS transactions (
 """
 
 
-class DuplicateFingerprintError(ApplicationError):
-    """Ein Fingerabdruck ist bereits gespeichert (oder doppelt im Stapel); nichts wurde gespeichert."""
+class DuplicateFingerprintError(ImportConflict):
+    """Ein Fingerabdruck ist bereits gespeichert (oder doppelt im Stapel); nichts wurde gespeichert.
 
-    code = "INTERNAL_ERROR"
+    Praktisch nur bei zwei gleichzeitigen Importen derselben Buchungen -> 409 IMPORT_CONFLICT (Review F).
+    """
 
 
 class SchemaVersionError(ApplicationError):
@@ -272,8 +273,8 @@ class SqliteRepository:
                 )
         except sqlite3.IntegrityError as exc:
             raise DuplicateFingerprintError(
-                "Die Transaktionen konnten nicht gespeichert werden, weil mindestens eine bereits "
-                "vorhanden ist. Es wurde nichts gespeichert."
+                "Ein anderer Import mit denselben Buchungen lief gleichzeitig. Es wurde nichts gespeichert. "
+                "Bitte den Import erneut starten – bereits vorhandene Buchungen werden dann übersprungen."
             ) from exc
 
     def list_transactions(self) -> list[Transaction]:

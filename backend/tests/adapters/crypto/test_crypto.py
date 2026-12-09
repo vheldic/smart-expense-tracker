@@ -36,7 +36,8 @@ def test_missing_key_raises_with_hint(environ: dict[str, str]) -> None:
     with pytest.raises(MissingKeyError) as info:
         EnvKeyProvider(environ=environ).master_key()
     assert "SET_MASTER_KEY" in info.value.detail
-    assert "os.urandom(32)" in info.value.detail  # Hinweis, wie man einen Schlüssel erzeugt
+    # Hinweis auf das mitgelieferte Werkzeug statt eines Python-Einzeilers (Review F)
+    assert "python -m expense_tracker.bootstrap.keygen" in info.value.detail
 
 
 @pytest.mark.parametrize("length", [16, 31, 33, 64])
