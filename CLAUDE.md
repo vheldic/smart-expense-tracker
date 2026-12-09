@@ -75,6 +75,12 @@ lint-imports           # Schichtenregeln
 ruff check src tests   # Stil
 ```
 
+## Git-Konventionen
+- **Commit-Nachrichten auf Englisch**, kurz, im Imperativ, ohne Präfix wie `feat:` – wie die bisherigen Team-Commits
+  (z. B. „Add …“, „Fix …“, „Split …“). Agent-Schritte tragen das Kürzel `[Agent X]` am Ende der ersten Zeile.
+- Nicht direkt auf `main` arbeiten: neue Arbeit auf einem Branch (`feature/…`, `fix/…`), Merge über Pull Request.
+- Dokumentation (`docs/`, `README.md`) bleibt auf Deutsch.
+
 ## Agent-Log (Pflicht)
 Jeder Agent legt `docs/agent-log/<Buchstabe>-<thema>.md` an mit:
 Auftrag (Prompt, gekürzt) · Was gebaut wurde · Entscheidungen · **Was nicht auf Anhieb funktionierte und wie es behoben wurde** ·
