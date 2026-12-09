@@ -68,6 +68,7 @@ modules = [
     "expense_tracker.adapters.outbound.crypto",
     "expense_tracker.adapters.outbound.parsing",
     "expense_tracker.adapters.outbound.classification",
+    "expense_tracker.adapters.outbound.system",
 ]
 
 [[tool.importlinter.contracts]]
