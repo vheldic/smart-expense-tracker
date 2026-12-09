@@ -23,3 +23,16 @@
 .env
 .env.*
 !.env.example
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+# Laufzeitdaten (verschlüsselte DB)
+data/
+*.db
+# Frontend
+node_modules/
+frontend/dist/

@@ -1,0 +1,26 @@
+{
+  "id": "george-at",
+  "label": "George (Erste Bank & Sparkassen, Österreich)",
+  "fileTypes": ["csv", "xlsx"],
+  "source": "https://github.com/firefly-iii/import-configurations/tree/main/at/erstebank",
+  "notes": "Spalten und Reihenfolge sind im George-Exportdialog frei wählbar; zugeordnet wird daher über den Spaltennamen, nicht die Position. George liefert CSV in UTF-16LE, Trennzeichen ';', Datum TT.MM.JJJJ, Dezimalkomma. Spaltennamen sind aus der Firefly-III-Konfiguration abgeleitet und mit einem echten Export zu bestätigen.",
+  "csv": {
+    "delimiters": [";", ",", "\t"],
+    "encodings": ["utf-16", "utf-8-sig", "utf-8", "cp1252"]
+  },
+  "dateFormats": ["%d.%m.%Y", "%Y-%m-%d"],
+  "decimalSeparator": ",",
+  "thousandsSeparator": ".",
+  "columns": {
+    "bookingDate": ["Buchungsdatum"],
+    "amount": ["Betrag"],
+    "counterparty": ["Partnername", "Partner Name", "Partner"],
+    "description": ["Buchungstext", "Verwendungszweck", "Zahlungsreferenz"]
+  },
+  "requiredColumns": ["bookingDate", "amount"],
+  "requireOneOf": ["counterparty", "description"],
+  "currency": {
+    "column": ["Währung"],
+    "allowed": ["EUR"]
+  }
+}
