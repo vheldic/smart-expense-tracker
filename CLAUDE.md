@@ -1,6 +1,6 @@
 # CLAUDE.md – Regeln für AI-Agents im Smart Expense Tracker
 
-Diese Datei ist der verbindliche Rahmen für jede AI-gestützte Implementierung (Phase 3).
+Diese Datei ist der verbindliche Rahmen für jede AI-gestützte Implementierung (ab Phase 3) und Qualitätssicherung (Phase 4).
 Quelle der Wahrheit sind `docs/architecture.md` und `docs/adr/`. Bei Widerspruch gilt die Architektur –
 Abweichungen nur mit Begründung im eigenen Agent-Log (`docs/agent-log/`).
 
@@ -24,6 +24,7 @@ backend/
     bootstrap/                    Konfiguration, Verdrahtung, Start
   tests/                          spiegeln die Paketstruktur
 frontend/                         Vue 3 + TypeScript + Vite + PrimeVue
+  tests/                          Vitest-Tests, spiegeln src/ (Phase 4)
 samples/                          synthetische Beispieldateien im George-Format
 docs/agent-log/                   ein Protokoll pro Agent-Lauf
 ```
@@ -65,14 +66,38 @@ docs/agent-log/                   ein Protokoll pro Agent-Lauf
 | G – Integration | Fehlerbehebung überall, mit Ursachenanalyse im Log |
 | H – Doku | `README.md`, `docs/implementation.md`, `docs/ai-usage.md` |
 
+## Zuständigkeiten (Phase 4)
+| Schritt | Bereich (darf ändern) |
+|---|---|
+| I – Teststrategie und Messung | Testwerkzeuge in `pyproject.toml`, `backend/scripts/mutation_check.py`, Tests überall |
+| J – Testgenerierung | `backend/tests/`, Testdaten; Fehlerbehebung im Code mit Begründung im Log |
+| K – Frontend-Tests | `frontend/tests/`, `frontend/vitest.config.ts`; Fehlerbehebung im Frontend mit Begründung |
+| L – Code-Review | Korrekturen überall, jede mit Fund-Nr. in `docs/code-review.md` |
+
+## Testregeln (Phase 4, siehe `docs/testing.md`)
+1. **Tests aus Akzeptanzkriterien und ADRs ableiten.** Erwartung vor dem ersten Lauf festlegen; wird ein Test rot, entscheiden:
+   Fehler im Code oder falsche Erwartung – nie die Erwartung still an das Ergebnis anpassen.
+2. **Erst roter Test, dann Fix.** Ein Fund zählt erst mit Beleg (Test oder reproduzierbare Probe).
+3. **Wirksamkeit prüfen:** neue Tests gegen passende Mutanten laufen lassen
+   (`python scripts/mutation_check.py --only M11,M12 --tests tests/…`). Neue kritische Stellen bekommen eine Mutante.
+4. **Vor dem Abgleich mit vorhandenen Tests keine neuen schreiben** – keine Masse, nur echte Lücken.
+5. **`tests/domain/data/nfr3_holdout.csv` nie zum Anpassen des Händlerverzeichnisses verwenden** (sonst misst er nichts mehr).
+6. Abdeckungsschranke (`fail_under`) nur mit Begründung senken. Frontend-Tests laufen in der Zeitzone America/New_York.
+
 ## Befehle
 ```bash
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pytest                 # Tests
+pytest --cov           # mit Abdeckung (Schranke 94 %)
 lint-imports           # Schichtenregeln
 ruff check src tests   # Stil
+python scripts/mutation_check.py [--frontend]   # Mutationsanalyse
+
+cd ../frontend
+npm test               # Vitest
+npm run build          # vue-tsc (inkl. tests/) + Build
 ```
 
 ## Git-Konventionen

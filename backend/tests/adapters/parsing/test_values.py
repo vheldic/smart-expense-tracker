@@ -98,3 +98,38 @@ def test_cell_text_is_plain_text() -> None:
     assert cell_text(None) == ""
     assert cell_text(4711) == "4711"
     assert cell_text("=HYPERLINK(\"x\")") == "=HYPERLINK(\"x\")"  # bleibt Text, wird nicht ausgewertet
+
+
+# ------------------------------------------------------------------ Phase 4: AI-generierte Randfälle
+# Aus US-01/ADR-029 abgeleitet und vor dem Lauf mit den Fällen oben abgeglichen: von 24 Vorschlägen waren
+# 13 schon abgedeckt, 2 ohne Grundlage in den Anforderungen, 1 trivial; 8 übernommen
+# (siehe docs/agent-log/J-testgenerierung.md).
+
+
+@pytest.mark.parametrize("raw", ["12,30 EUR", ",50", "(12,50)", "12,50-"])
+def test_amount_formats_george_does_not_use_are_rejected(raw: str) -> None:
+    """Strenger Import (ADR-029): Währung steht in eigener Spalte, Vorzeichen nur vorne."""
+    with pytest.raises(ValueError, match="kein gültiger Betrag"):
+        parse_amount_cents(raw)
+
+
+def test_excel_computed_amount_with_binary_noise_is_accepted() -> None:
+    """Excel speichert berechnete Zellen mit voller double-Genauigkeit: =0,1+0,2 steht als 0.30000000000000004
+    in der Datei und wird in Excel als 0,30 angezeigt. Die Datei ist gültig (US-01) und darf nicht wegen
+    „mehr als zwei Nachkommastellen“ abgelehnt werden."""
+    assert parse_amount_cents(0.1 + 0.2) == 30
+    assert parse_amount_cents(-(0.1 + 0.7)) == -80
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("29.02.2028", date(2028, 2, 29)), ("1.10.2026", date(2026, 10, 1))],
+)
+def test_valid_dates_edge_cases(raw: str, expected: date) -> None:
+    assert parse_date(raw, DATE_FORMATS) == expected
+
+
+def test_two_digit_year_is_rejected() -> None:
+    """„01.10.26“ ist mehrdeutig (Jahrhundert) und kein George-Format."""
+    with pytest.raises(ValueError, match="kein gültiges Datum"):
+        parse_date("01.10.26", DATE_FORMATS)

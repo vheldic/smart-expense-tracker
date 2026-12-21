@@ -122,10 +122,28 @@ def test_fingerprint_depends_on_key_and_input() -> None:
 
 
 def test_fingerprint_key_differs_from_encryption_key() -> None:
-    """Der Dedupe-Schlüssel ist ein eigener HKDF-Teilschlüssel, nicht der Hauptschlüssel selbst."""
+    """ADR-027: Verschlüsselung und Fingerabdruck nutzen zwei verschiedene HKDF-Teilschlüssel.
+
+    Phase 4 (Mutationsanalyse, Mutante M03): Die frühere Fassung verglich nur mit einem HMAC über den
+    Hauptschlüssel. Dass beide Teilschlüssel gleich sind, hätte sie nicht bemerkt – trotz ihres Namens.
+    """
     import hashlib
     import hmac
 
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    from expense_tracker.adapters.outbound.crypto.aes_gcm import INFO_DEDUPE, INFO_ENCRYPTION, derive_subkey
+
     key = os.urandom(32)
-    plain_hmac = hmac.new(key, b"x", hashlib.sha256).hexdigest()
-    assert _cipher(key).fingerprint("x") != plain_hmac
+    cipher = _cipher(key)
+    enc_key = derive_subkey(key, INFO_ENCRYPTION)
+    dedupe_key = derive_subkey(key, INFO_DEDUPE)
+    assert enc_key != dedupe_key
+
+    nonce, ciphertext = cipher.encrypt("transactions", "id-1", b"geheim")
+    assert AESGCM(enc_key).decrypt(nonce, ciphertext, b"transactions:id-1") == b"geheim"
+
+    fingerprint = cipher.fingerprint("x")
+    assert fingerprint == hmac.new(dedupe_key, b"x", hashlib.sha256).hexdigest()
+    assert fingerprint != hmac.new(enc_key, b"x", hashlib.sha256).hexdigest()
+    assert fingerprint != hmac.new(key, b"x", hashlib.sha256).hexdigest()

@@ -40,4 +40,9 @@ def export(target: Path) -> None:
 
 
 if __name__ == "__main__":
-    export(Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_TARGET)
+    args = sys.argv[1:]
+    # Phase 4: Optionen wie `--help` wurden vorher als Zieldatei verstanden (Datei „--help“ angelegt).
+    if args and args[0].startswith("-"):
+        print(__doc__)
+        sys.exit(0 if args[0] in ("-h", "--help") else 2)
+    export(Path(args[0]) if args else DEFAULT_TARGET)

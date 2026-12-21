@@ -28,8 +28,8 @@ class LabeledRow:
     expected: Category
 
 
-def load_dataset() -> list[LabeledRow]:
-    with DATASET.open(encoding="utf-8", newline="") as handle:
+def load_dataset(path: Path = DATASET) -> list[LabeledRow]:
+    with path.open(encoding="utf-8", newline="") as handle:
         return [
             LabeledRow(
                 counterparty=row["counterparty"] or None,

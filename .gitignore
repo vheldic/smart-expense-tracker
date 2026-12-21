@@ -41,3 +41,11 @@ __pycache__/
 # Frontend
 node_modules/
 frontend/dist/
+# Testabdeckung (Phase 4): Berichte sind Messergebnisse, keine Quellen
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+frontend/coverage/
+# Arbeitskopie der Mutationsanalyse (backend/scripts/mutation_check.py --frontend), wird nach dem Lauf gelöscht
+frontend/.mutation-*/
