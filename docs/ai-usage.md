@@ -1,4 +1,4 @@
-# AI-Einsatz und Reflexion – Phase 1 bis 3
+# AI-Einsatz und Reflexion – Phase 1 bis 4
 
 ## Übersicht
 
@@ -338,3 +338,142 @@ Im Arbeitsbereich der Agents waren alle Tests grün. Erst im **frischen Klon** f
 - Ebenfalls offen: Bestätigung des George-Formats mit einem echten Export und ein Durchlauf der README-Befehle auf macOS und Windows.
 
 **Fazit:** AI hat in Phase 3 den Großteil des Codes geschrieben und dabei schnell und gründlich gearbeitet. Die wichtigsten Fehler hat aber nicht die generierende AI gefunden, sondern ein unabhängiger Prüfschritt mit anderer Perspektive (Review, frischer Klon, echter Browser). Feste Verträge, kleine nachvollziehbare Schritte und getrennte Prüfung waren deshalb wichtiger als die Generierung selbst. Für das Ergebnis verantwortlich bleibt das Team.
+
+---
+
+# Phase 4 – Quality Assurance & Testing
+
+## Werkzeug und Vorgehen
+
+**Werkzeug:** Claude (Anthropic, Modell Opus 5.5) in Claude Code. Anders als in Phase 3 liefen die vier Arbeitsschritte nicht als getrennte Sub-Agents, sondern nacheinander in einer Sitzung; die Protokolle behalten trotzdem die Gliederung je Schritt bei.
+
+**Auftrag (sinngemäß):**
+> Phase 4 (Aufgabenstellung eingefügt). Prüfe das Repository, lerne das Projekt und unsere Arbeitsweise und mache für Phase 4 genauso weiter.
+
+Ergänzt während der Arbeit: „Nichts committen oder pushen, bevor ich es geprüft habe.“ Alle Änderungen liegen daher als nicht committete Änderungen zur Durchsicht vor.
+
+| Schritt | Inhalt | Protokoll |
+|---|---|---|
+| I – Teststrategie und Messung | Werkzeuge, Ausgangsmessung (Abdeckung, Mutationsanalyse), Lücken schließen | [`I-teststrategie.md`](agent-log/I-teststrategie.md) |
+| J – Testfallgenerierung | Rückverfolgbarkeit, AI-generierte Tests, Integrationstests, unabhängiger NFR3-Datensatz | [`J-testgenerierung.md`](agent-log/J-testgenerierung.md) |
+| K – Frontend-Tests | Vitest-Infrastruktur, 68 Tests, Mutationsanalyse im Frontend | [`K-frontend-tests.md`](agent-log/K-frontend-tests.md) |
+| L – Code-Review | Prüfliste, Funde R1–R25, widerlegte Vermutungen V1–V4 | [`L-code-review.md`](agent-log/L-code-review.md), [`code-review.md`](code-review.md) |
+
+**Leitfrage der Phase:** Erkennen die – größtenteils AI-generierten – Tests überhaupt relevante Fehler? Deshalb wurde nicht nur weiterer Test-Code erzeugt, sondern die Wirksamkeit der Tests objektiv gemessen (Mutationsanalyse) und die Kategorisierung mit einem unabhängigen Datensatz gegengeprüft.
+
+## Übersicht der AI-Anwendungsfälle
+
+| # | Anwendungsfall | Schritt | Ergebnis |
+|---|---|---|---|
+| 17 | **Teststrategie und Rückverfolgbarkeit** | I, J | [`testing.md`](testing.md): Teststufen, Matrix Akzeptanzkriterium → Tests, Definition of Done |
+| 18 | **Wirksamkeit der Tests messen** (Mutationsanalyse) | I, K | Skript mit 43 Backend- und 16 Frontend-Mutanten; Ausgangsstand 36/40, Endstand 43/43 und 16/16 |
+| 19 | **Testfallgenerierung aus Akzeptanzkriterien** | J, K | 5 neue Integrationstest-Dateien, 8 Randfälle, 68 Frontend-Tests; 3 echte Fehler gefunden (R1, R4, R6) |
+| 20 | **Unabhängige Testdaten** | J | 85 gelabelte Buchungen, ohne Kenntnis des Händlerverzeichnisses: NFR3 87,1 % statt 92,2 % |
+| 21 | **Systematischer Code-Review** | L | Prüfliste K1–K10, 25 Funde, davon 12 behoben; 4 widerlegte Vermutungen |
+| 22 | **Fehleranalyse mit Proben** | L | ZIP-Bombe mit Zahlen belegt (154 KB → 150 MB, 300 MB Speicher), CSRF geprüft, gefälschte ZIP-Größen geprüft |
+
+## Ausgewählte Prompts und Ergebnisse
+
+### 18. Mutationsanalyse
+
+**Prompt (sinngemäß, Teilauftrag I):**
+> Die Abdeckung liegt bei 94 %. Prüfe, ob die Tests Fehler auch *bemerken*: Baue an den neuralgischen Stellen aus implementation.md 11 jeweils einen typischen Fehler ein, nenne die verletzte Anforderung und lass die Tests laufen. Arbeite in einer Kopie, nie im Arbeitsbereich.
+
+**Ergebnis:** 36 von 40 Fehlern erkannt. Die vier unbemerkten zeigen typische Schwächen AI-generierter Tests: ein Test, dessen Name mehr verspricht, als er prüft (M03); ein Test, der nur das Endergebnis 413 prüft, nicht den Schutzmechanismus (M31); zwei Pfade, die nie ausgeführt wurden (M34, M40).
+
+**Kritische Bewertung:**
+- Ohne die Mutationsanalyse wären die Lücken nicht aufgefallen: Die betroffenen Stellen waren laut Abdeckung „getestet“, und die Testnamen klangen richtig.
+- Die Mutanten wählt dieselbe AI aus, die auch Tests schreibt. Für das Backend wurden sie deshalb festgelegt, bevor neue Tests entstanden; im Frontend stammen beide aus derselben Sitzung – dort ist 100 % nur eine Obergrenze.
+
+### 19. Testfallgenerierung aus Akzeptanzkriterien
+
+**Prompt (sinngemäß, Teilauftrag J):**
+> Ordne jedes Akzeptanzkriterium von US-01 bis US-05 den vorhandenen Tests zu und erzeuge Tests für die Lücken. Gleiche jeden Vorschlag mit den vorhandenen Tests ab, lege vor dem Lauf die Erwartung aus den Anforderungen fest und bewerte jedes Rot: Fehler im Code oder falsche Erwartung?
+
+**Ergebnis:** Von 24 Vorschlägen für Randfälle waren 13 schon abgedeckt, 2 ohne Grundlage in den Anforderungen und 1 trivial. Von den 8 übernommenen war einer rot und deckte einen echten Fehler auf: Ein von Excel berechneter Betrag (`0.30000000000000004`) ließ den ganzen Import scheitern (R1). Der neue Vertragstest fand drei fehlende Fehlercodes im Frontend (R4). Der eigenschaftsbasierte Konsistenztest (60 zufällige Filterkombinationen) fand keinen Fehler, erkennt aber allein alle 8 Filter-/Summen-Mutanten.
+
+**Kritische Bewertung:**
+- **Masse ist kein Ziel:** Mehr als die Hälfte der Vorschläge war überflüssig. Ohne Abgleich wären doppelte Tests entstanden, die nichts zusätzlich prüfen.
+- **Fokus auf den Erfolgsfall:** Der Korrekturtest prüfte alle erlaubten Kategorien, aber nicht das Verbot von INCOME/UNKNOWN (Mutante M36 überlebte in der Einzelprüfung).
+
+### 20. Unabhängiger NFR3-Datensatz
+
+**Prompt (sinngemäß):**
+> Erstelle 80+ gelabelte Buchungen einer Studentin in Österreich, ohne merchants.json oder den ersten Datensatz anzusehen. Passe das Verzeichnis danach nicht an.
+
+**Ergebnis:** 74/85 = 87,1 % (ohne mehrdeutige Zeilen 90,1 %) gegenüber 92,2 % auf dem Datensatz aus Phase 3. NFR3 bleibt erfüllt.
+
+**Kritische Bewertung:** Der Abstand bestätigt die Vermutung aus Phase 3, dass die erste Quote optimistisch war. Wertvoller als die Zahl waren die Fehlschläge: Drei mehrdeutige Fälle (Drogerie, Handyvertrag) zeigen, dass die Anforderungen die Kategorien nicht definieren (R14) – eine Lücke aus Phase 1, die erst jetzt sichtbar wurde.
+
+### 21. Systematischer Code-Review
+
+**Prompt (sinngemäß, Teilauftrag L):**
+> Lies den gesamten Code gegen eine feste Prüfliste (Korrektheit, Fehlermeldungen, Validierung, Sicherheit, Integrität, Architektur, Wartbarkeit, Testqualität, Performance, Konsistenz). Zähle einen Fund erst, wenn ein Test oder eine Probe ihn belegt; liste widerlegte Vermutungen getrennt.
+
+**Ergebnis:** [`code-review.md`](code-review.md) – 25 Funde (12 behoben, darunter die ZIP-Bombe aus Phase 3 und eine fehlende Längengrenze), 4 widerlegte Vermutungen.
+
+## Beispiele, in denen AI-Ergebnisse korrigiert werden mussten
+
+### Beispiel 1: Ein Test, der nicht prüft, was sein Name sagt (Phase 3 → Phase 4)
+
+`test_fingerprint_key_differs_from_encryption_key` (Agent B, Phase 3) sollte belegen, dass Verschlüsselung und Fingerabdruck verschiedene Teilschlüssel nutzen (ADR-027). Geprüft wurde nur der Unterschied zum Hauptschlüssel:
+```python
+# vorher
+plain_hmac = hmac.new(key, b"x", hashlib.sha256).hexdigest()
+assert _cipher(key).fingerprint("x") != plain_hmac
+```
+```python
+# nachher
+assert fingerprint == hmac.new(dedupe_key, b"x", hashlib.sha256).hexdigest()
+assert fingerprint != hmac.new(enc_key, b"x", hashlib.sha256).hexdigest()
+```
+Gefunden hat das kein Review des Testcodes, sondern die Mutante M03, die beide Teilschlüssel gleich macht – alle 457 Tests blieben grün.
+
+### Beispiel 2: Falsche Erwartung aus einem Protokoll übernommen (Phase 4)
+
+Für die Zahl 1000 erwartete der neue Frontend-Test „1 000“ mit schmalem Leerzeichen (U+202F), weil das Protokoll von Agent G das für Chrome beschrieb. Node liefert U+00A0. Das Zeichen hängt von der ICU-Version ab; der Test vergleicht jetzt ohne diesen Unterschied. Lehre: Erwartungen nachmessen statt übernehmen – auch aus eigenen früheren Protokollen.
+
+### Beispiel 3: Plausible Vermutung, die nicht stimmte (Phase 4)
+
+Der Review vermutete, dass der Browser bei einer zu großen Datei statt der 413-Meldung „Backend nicht erreichbar“ zeigt, weil der Server früh antwortet, ohne den Upload zu lesen (V1). Mit einem echten Server und httpx kam die Meldung in allen Läufen korrekt an. Ohne Probe wäre Code für einen Fall entstanden, den es nicht gibt. Der Test bleibt als Regressionstest.
+
+### Beispiel 4: Eine Probe, die still nicht griff (Phase 4)
+
+Die erste Probe zur ZIP-Bombe ersetzte einen Platzhalter in der falschen XML-Datei der XLSX. Der Parser bekam eine harmlose Datei, das Ergebnis („0 MB, 0,0 s“) sah wie „kein Problem“ aus. Erst die Kontrolle, ob der lange Text überhaupt ankam, deckte den Fehler in der Probe auf. Die korrigierte Probe zeigte 150 MB und 300 MB Speicher – Anlass für die Behebung R2.
+
+### Beispiel 5: Fehlerfall, der keiner ist (Phase 4)
+
+Ein neuer Test sollte zeigen, dass zwei identische Buchungen eines Tages in zwei verschiedenen Dateien zu einer verlorenen Buchung führen. Beim Ausformulieren zeigte sich: Für die App ist die zweite Datei nicht von einem erneuten Import der ersten zu unterscheiden – das Überspringen ist richtig (US-05). Statt die Duplikatregel zu „reparieren“ (und echte Re-Importe doppelt anzulegen), ist der Fall jetzt als Grenze von ADR-021 dokumentiert (R17).
+
+### Weitere Korrekturen aus den Protokollen
+- **Eigener Fix erhöhte die Komplexität** von `_parse_record` über die Grenze → in eine Hilfsfunktion ausgelagert (L-Log).
+- **Unbelegte Behauptung im eigenen Code-Kommentar** (zipfile und gefälschte Größen) → nachträglich geprüft und als Test festgehalten.
+- **Fix vor Test** bei R2/R3 → Rot-Nachweis über Mutanten nachgeholt.
+- **Werkzeugfehler:** Das eigene Mutationsskript meldete zuerst Logzeilen als rote Tests und las Vitest-Ausgaben vom falschen Kanal; beides erkannt, weil die Spalte „erkannt durch“ leer oder unplausibel war.
+
+## Kritische Bewertung und Reflexion – Phase 4
+
+**Kennzahlen:**
+- Tests: 457 → **497** im Backend, 0 → **68** im Frontend.
+- Abdeckung Backend (Zeilen): 95,6 % → 96,2 %; Frontend: 90,6 % der Zeilen.
+- Mutationswert Backend: 90 % (36/40) → 100 % (43/43); Frontend 16/16.
+- NFR3: 92,2 % (eigener Datensatz) und 87,1 % (unabhängiger Datensatz).
+- Gefundene und behobene Fehler im Code: 6 (R1–R6), dazu 4 Testlücken (R9–R12); erstmals auf Windows geprüft.
+
+**Wo AI geholfen hat:**
+- **Breite:** Rückverfolgbarkeit über alle Akzeptanzkriterien, ein Frontend-Testgerüst mit 68 Tests und eine Mutationsanalyse waren in einer Sitzung möglich.
+- **Ideen für Randfälle,** auf die wir selbst kaum gekommen wären: Rechenrauschen in Excel-Zellen, Zeitzone westlich von UTC für Datumstests, gefälschte ZIP-Größen, CSRF über „einfache“ Anfragen.
+- **Messbarkeit:** Die AI hat ihre eigenen Tests einer objektiven Prüfung unterzogen, statt sie nur zu behaupten.
+
+**Wo AI Grenzen hatte:**
+- **AI-Tests bestätigen gern, was der Code tut.** Der irreführende Test aus Phase 3 (Beispiel 1) und die Lücken R10–R12 waren grün und sahen richtig aus. Erst eine Messung von außen (Mutanten) zeigte sie.
+- **Plausibel ist nicht richtig:** V1 und V4 klangen überzeugend und waren falsch. Ohne die Regel „erst belegen, dann zählen“ hätte der Review Fehlalarme gemeldet und „behoben“.
+- **Überflüssiges:** Mehr als die Hälfte der vorgeschlagenen Randfälle war schon abgedeckt.
+- **Fachliche Lücken kann AI nur sichtbar machen, nicht entscheiden:** Welche Kategorie eine Drogerie hat (R14) und ob NFR4 bei mehreren Konten erfüllt sein muss (R18), entscheidet das Team.
+- **Prüfung derselben Quelle:** Mutanten, Tests und Testdaten stammen von AI. Die Gegenmaßnahmen (Mutanten vor neuen Tests festgelegt, Datensatz ohne Kenntnis des Verzeichnisses) mindern das, ersetzen aber keine echten Daten.
+
+**Verantwortung:**
+- Alle Änderungen liegen als nicht committete Änderungen zur Durchsicht durch das Team vor.
+- **Offen für das Team:** Entscheidungen zu R14 (Kategoriedefinitionen), R18 (NFR4 bei mehreren Konten) und R8 (`Origin`-Prüfung); Prüfung mit einem echten George-Export; Durchsicht der Änderung an architecture.md 8.3.
+
+**Fazit:** „AI can generate code, tests and reviews, but it cannot guarantee software quality.“ – In Phase 4 hat AI viele Tests geschrieben, aber den größten Erkenntnisgewinn brachten die Prüfungen *der* Tests: Mutationsanalyse, unabhängige Daten und belegte statt vermutete Funde. Die AI-generierten Tests aus Phase 3 hatten trotz 94 % Abdeckung Lücken; die in Phase 4 generierten haben welche dort, wo sie nur den Erfolgsfall prüfen. Qualität entstand nicht durch mehr Tests, sondern durch die systematische Prüfung gegen die Anforderungen.

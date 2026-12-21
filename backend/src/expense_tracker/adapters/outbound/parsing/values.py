@@ -68,6 +68,19 @@ def _decimal_from_text(text: str, decimal_sep: str, thousands_sep: str) -> Decim
         return None
 
 
+def _without_float_noise(cents: Decimal) -> Decimal:
+    """Rundet Binär-Rauschen einer XLSX-Zahl auf den nächsten ganzen Cent (Phase 4, J-Testgenerierung).
+
+    Excel speichert berechnete Zellen mit voller double-Genauigkeit: =0,1+0,2 steht als 0.30000000000000004 in der
+    Datei, angezeigt wird 0,30. Ein solcher Wert liegt nur um Rechenungenauigkeit neben einem ganzen Cent; eine echte
+    dritte Nachkommastelle (0,001 € = 0,1 Cent) liegt weit darüber und bleibt ein Fehler.
+    Genauigkeit von double (ca. 15–17 Stellen): https://docs.python.org/3/tutorial/floatingpoint.html
+    """
+    nearest = cents.to_integral_value()
+    tolerance = max(Decimal("1e-6"), abs(nearest) * Decimal("1e-12"))
+    return nearest if abs(cents - nearest) <= tolerance else cents
+
+
 def parse_amount_cents(value: object, decimal_sep: str = ",", thousands_sep: str = ".") -> int:
     """Betrag in ganzen Cent (int), ohne Float-Rundung.
 
@@ -92,6 +105,8 @@ def parse_amount_cents(value: object, decimal_sep: str = ",", thousands_sep: str
     if amount is None or len(amount.as_tuple().digits) > _MAX_DIGITS:
         raise ValueError(f"„{_display(value)}“ ist kein gültiger Betrag.")
     cents = amount * 100
+    if isinstance(value, float):
+        cents = _without_float_noise(cents)
     if cents != cents.to_integral_value():
         raise ValueError(f"„{_display(value)}“ hat mehr als zwei Nachkommastellen.")
     return int(cents)

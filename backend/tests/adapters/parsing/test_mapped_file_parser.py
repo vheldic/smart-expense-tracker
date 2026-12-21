@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import io
+import struct
 import time
+import zipfile
 from datetime import date, datetime
 from pathlib import Path
 
@@ -349,3 +351,107 @@ def test_xlsx_missing_columns_and_empty(parser: MappedFileParser) -> None:
     assert parse_error(parser, xlsx_bytes([]), "a.xlsx").code == "IMPORT_EMPTY_FILE"
     assert parse_error(parser, xlsx_bytes([["Buchungsdatum", "Betrag", "Partnername"]]), "a.xlsx").code == \
         "IMPORT_EMPTY_FILE"
+
+
+def _with_formula(content: bytes, cached: str, formula: str) -> bytes:
+    """Ersetzt in sheet1.xml den Wert `cached` durch eine Formel mit zwischengespeichertem Ergebnis.
+
+    openpyxl schreibt keine berechneten Werte; Excel speichert bei Formelzellen beides: `<f>` und `<v>`.
+    Aufbau einer Zelle: https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.spreadsheet.cellformula
+    """
+    source, target = io.BytesIO(content), io.BytesIO()
+    with zipfile.ZipFile(source) as zin, zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                old = f"<v>{cached}</v>".encode()
+                assert data.count(old) == 1
+                data = data.replace(old, f"<f>{formula}</f><v>{cached}</v>".encode())
+            zout.writestr(item, data)
+    return target.getvalue()
+
+
+def test_xlsx_formula_cells_use_computed_value(parser: MappedFileParser) -> None:
+    """Phase 4 (Mutationsanalyse, Mutante M40): Formelzellen liefern den von Excel berechneten Wert, nie den
+    Formeltext. Wer den Auszug in Excel nachbearbeitet (z. B. Betrag als „=-10-2,5“), kann ihn weiter importieren;
+    Formeln werden nicht ausgewertet (data_only=True, ADR-019)."""
+    content = xlsx_bytes([["Buchungsdatum", "Betrag", "Partnername"], [datetime(2026, 10, 1), -12.5, "BILLA"]])
+    content = _with_formula(content, cached="-12.5", formula="-10-2.5")
+    [row] = parser.parse(content, "nachbearbeitet.xlsx")
+    assert row.amount_cents == -1250
+
+
+# ------------------------------------------------------------------ Phase 4: Grenzen gegen übergroße Inhalte
+
+def _xlsx_with_long_text(chars: int) -> bytes:
+    """Gültige XLSX, deren Partnername `chars` Zeichen hat – stark komprimierbar wie eine ZIP-Bombe."""
+    content = xlsx_bytes([["Buchungsdatum", "Betrag", "Partnername"], ["01.10.2026", "-1,00", "PLATZHALTER"]])
+    source, target = io.BytesIO(content), io.BytesIO()
+    with zipfile.ZipFile(source) as zin, zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                data = data.replace(b"PLATZHALTER", b"A" * chars)
+            zout.writestr(item.filename, data)
+    return target.getvalue()
+
+
+def test_xlsx_zip_bomb_is_rejected_before_unpacking() -> None:
+    """Review R2 (Fund F8 aus Phase 3): Eine kleine XLSX, die entpackt riesig ist, wird abgelehnt, bevor openpyxl sie
+    entpackt. Gemessen ohne Grenze: 154 KB Datei → 150 MB Text in einer Zelle, 300 MB Arbeitsspeicher, 5,9 s.
+    Hier mit kleiner Grenze, damit der Test schnell bleibt; die echte Grenze ist MAX_XLSX_UNCOMPRESSED_BYTES."""
+    bomb = _xlsx_with_long_text(3 * 1024 * 1024)
+    assert len(bomb) < 64 * 1024  # die Datei selbst ist klein
+    parser = MappedFileParser(max_xlsx_uncompressed_bytes=1024 * 1024)
+    error = parse_error(parser, bomb, "auszug.xlsx")
+    assert error.code == "FILE_TOO_LARGE"
+    assert "entpackt zu groß" in error.detail and "keine Daten" in error.detail
+
+
+def test_default_uncompressed_limit_leaves_room_for_realistic_exports() -> None:
+    from expense_tracker.adapters.outbound.parsing.readers import MAX_XLSX_UNCOMPRESSED_BYTES
+
+    sample = (SAMPLES / "george-kreditkarte-2026-10.xlsx").read_bytes()
+    unpacked = sum(i.file_size for i in zipfile.ZipFile(io.BytesIO(sample)).infolist())
+    # 25 Buchungen ≈ unpacked; ein Auszug mit 1000 Buchungen (NFR1) braucht ≈ 40-mal so viel.
+    assert unpacked * 40 * 50 < MAX_XLSX_UNCOMPRESSED_BYTES
+
+
+@pytest.mark.parametrize("filename", ["a.csv", "a.xlsx"])
+def test_overlong_text_is_a_row_error(parser: MappedFileParser, filename: str) -> None:
+    """Review R3: Partnername/Buchungstext über MAX_TEXT_LENGTH → Zeilenfehler (ADR-029), nicht still gespeichert."""
+    from expense_tracker.adapters.outbound.parsing.mapped_file_parser import MAX_TEXT_LENGTH
+
+    ok, too_long = "x" * MAX_TEXT_LENGTH, "y" * (MAX_TEXT_LENGTH + 1)
+    if filename.endswith(".csv"):
+        content = george_csv(f"01.10.2026;;-1,00;{ok};;Text;EUR", f"02.10.2026;;-1,00;BILLA;;{too_long};EUR")
+    else:
+        content = xlsx_bytes([["Buchungsdatum", "Betrag", "Partnername", "Buchungstext"],
+                              ["01.10.2026", "-1,00", ok, "Text"], ["02.10.2026", "-1,00", "BILLA", too_long]])
+    error = parse_error(parser, content, filename)
+    assert error.code == "IMPORT_INVALID_ROWS"
+    assert [(e.row, e.field) for e in error.errors] == [(3, "description")]
+    assert "1.001 Zeichen" in error.errors[0].message and "1.000" in error.errors[0].message
+
+
+def _forge_uncompressed_size(content: bytes, member: str, fake_size: int) -> bytes:
+    """Setzt die entpackte Größe eines ZIP-Eintrags im Local Header und im Central Directory auf `fake_size`.
+    Aufbau der Header: https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT (Abschnitte 4.3.7 und 4.3.12)."""
+    raw = bytearray(content)
+    for signature, name_len_at, name_at, size_at in ((b"PK\x03\x04", 26, 30, 22), (b"PK\x01\x02", 28, 46, 24)):
+        pos = raw.find(signature)
+        while pos != -1:
+            length = struct.unpack_from("<H", raw, pos + name_len_at)[0]
+            if raw[pos + name_at: pos + name_at + length] == member.encode():
+                struct.pack_into("<I", raw, pos + size_at, fake_size)
+            pos = raw.find(signature, pos + 4)
+    return bytes(raw)
+
+
+def test_xlsx_with_forged_small_uncompressed_size_cannot_bypass_the_limit(parser: MappedFileParser) -> None:
+    """Review R2: Die Größenprüfung liest die Angaben im ZIP-Verzeichnis. Wer dort eine kleine Größe einträgt, umgeht
+    sie trotzdem nicht: zipfile liest nie mehr als angegeben, die Prüfsumme stimmt dann nicht → unlesbar."""
+    forged = _forge_uncompressed_size(_xlsx_with_long_text(2 * 1024 * 1024), "xl/worksheets/sheet1.xml", 1000)
+    assert sum(i.file_size for i in zipfile.ZipFile(io.BytesIO(forged)).infolist()) < 64 * 1024
+    error = parse_error(parser, forged, "auszug.xlsx")
+    assert error.code == "IMPORT_FILE_UNREADABLE"

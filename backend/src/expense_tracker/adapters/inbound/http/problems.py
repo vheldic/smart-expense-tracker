@@ -47,10 +47,6 @@ _CODES: dict[str, tuple[int, str]] = {
 INTERNAL_DETAIL = "Im Server ist ein unerwarteter Fehler aufgetreten. Bitte später erneut versuchen."
 
 
-def status_for(code: str) -> int:
-    return _CODES.get(code, _CODES["INTERNAL_ERROR"])[0]
-
-
 def problem_body(code: str, detail: str, errors: Sequence[dict[str, Any]] | None = None) -> dict[str, Any]:
     status, title = _CODES.get(code, _CODES["INTERNAL_ERROR"])
     body: dict[str, Any] = {"type": "about:blank", "title": title, "status": status, "code": code, "detail": detail}

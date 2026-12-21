@@ -21,8 +21,10 @@ from expense_tracker.adapters.outbound.parsing.format_spec import (
     normalize_header,
 )
 from expense_tracker.adapters.outbound.parsing.readers import (
+    MAX_XLSX_UNCOMPRESSED_BYTES,
     Record,
     TooManyRows,
+    UncompressedTooLarge,
     UnreadableFile,
     UnsupportedFileType,
     choose_delimiter,
@@ -39,6 +41,10 @@ from expense_tracker.domain.entities import ImportFormat, ParsedRow
 # 100 000 lässt viel Reserve (mehrere Jahre), schützt aber vor Speicher-/Zeitfresser-Dateien,
 # die zwar unter dem Größenlimit der API liegen, aber extrem viele (fast leere) Zeilen haben.
 MAX_DATA_ROWS = 100_000
+# Höchstlänge für Partnername und Buchungstext (Phase 4, Review R3). SEPA erlaubt 70 bzw. 140 Zeichen; George fügt
+# mehrere Felder zusammen, bleibt aber weit darunter. Ohne Grenze landete Text beliebiger Länge verschlüsselt in der
+# Datenbank und bei jedem Abruf im Browser (CSV war nur indirekt über csv.field_size_limit begrenzt).
+MAX_TEXT_LENGTH = 1000
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,12 +57,18 @@ class _ColumnMap:
 class MappedFileParser:
     """Liest CSV/XLSX nach einem Format-Mapping aus `formats/*.json`."""
 
-    def __init__(self, specs: Sequence[FormatSpec] | None = None, max_data_rows: int = MAX_DATA_ROWS) -> None:
+    def __init__(
+        self,
+        specs: Sequence[FormatSpec] | None = None,
+        max_data_rows: int = MAX_DATA_ROWS,
+        max_xlsx_uncompressed_bytes: int = MAX_XLSX_UNCOMPRESSED_BYTES,
+    ) -> None:
         self._specs = list(specs) if specs is not None else load_bundled_specs()
         ids = [spec.id for spec in self._specs]
         if not ids or len(ids) != len(set(ids)):
             raise ValueError("Formatdateien fehlen oder haben doppelte ids")
         self._max_data_rows = max_data_rows
+        self._max_xlsx_uncompressed_bytes = max_xlsx_uncompressed_bytes
 
     def formats(self) -> list[ImportFormat]:
         return [spec.to_import_format() for spec in self._specs]
@@ -107,7 +119,7 @@ class MappedFileParser:
         max_records = self._max_data_rows * 2 + 1  # Leerzeilen zählen nicht, aber begrenzen auch sie grob
         try:
             if file_type == "xlsx":
-                records = read_xlsx_records(content, max_records)
+                records = read_xlsx_records(content, max_records, self._max_xlsx_uncompressed_bytes)
             else:
                 text = decode_text(content, spec.encodings)
                 delimiter = choose_delimiter(text, spec.delimiters, lambda h: not _missing_columns(spec, h))
@@ -116,6 +128,8 @@ class MappedFileParser:
             raise ImportFailed("IMPORT_FILE_UNREADABLE", str(exc)) from None
         except TooManyRows:
             raise self._too_many_rows() from None
+        except UncompressedTooLarge as exc:
+            raise ImportFailed("FILE_TOO_LARGE", str(exc)) from None
         return self._rows_from_records(spec, records)
 
     def _too_many_rows(self) -> ImportFailed:
@@ -210,6 +224,17 @@ def _map_columns(spec: FormatSpec, header: Record) -> _ColumnMap:
     return _ColumnMap(fields=fields, currency_index=currency_index, currency_header=currency_header)
 
 
+def _text_length_errors(row_number: int, counterparty: str | None, description: str) -> list[RowError]:
+    """Zeilenfehler für Partnername/Buchungstext über MAX_TEXT_LENGTH (Phase 4, Review R3)."""
+    errors: list[RowError] = []
+    for field, text in ((FIELD_COUNTERPARTY, counterparty or ""), (FIELD_DESCRIPTION, description)):
+        if len(text) > MAX_TEXT_LENGTH:
+            shown, allowed = f"{len(text):,}".replace(",", "."), f"{MAX_TEXT_LENGTH:,}".replace(",", ".")
+            errors.append(RowError(row_number, field,
+                                   f"Der Text ist zu lang ({shown} Zeichen, erlaubt sind höchstens {allowed})."))
+    return errors
+
+
 def _cell(record: Record, index: int | None) -> object:
     if index is None or index >= len(record):
         return None
@@ -235,6 +260,7 @@ def _parse_record(
 
     counterparty = cell_text(_cell(record, columns.fields.get(FIELD_COUNTERPARTY))) or None
     description = cell_text(_cell(record, columns.fields.get(FIELD_DESCRIPTION)))
+    errors.extend(_text_length_errors(row_number, counterparty, description))
     if counterparty is None and not description:
         labels = " noch ".join(spec.display_name(f) for f in spec.require_one_of) or "Text"
         errors.append(RowError(row_number, "text", f"Weder {labels} ist ausgefüllt."))

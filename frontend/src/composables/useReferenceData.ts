@@ -61,8 +61,10 @@ async function loadAll(): Promise<void> {
   }
 }
 
+/** Hängt ein neues Konto an. Reihenfolge wie GET /accounts (Anlagereihenfolge), damit sie nach dem Neuladen
+ * gleich bleibt (Phase 4, Review R6: vorher alphabetisch sortiert, nach dem Neuladen nicht). */
 function addAccount(account: Account): void {
-  accounts.value = [...accounts.value, account].sort((a, b) => a.name.localeCompare(b.name, 'de'))
+  accounts.value = [...accounts.value, account]
 }
 
 export function useReferenceData() {

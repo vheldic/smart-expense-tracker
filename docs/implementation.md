@@ -146,7 +146,7 @@ Gezählt mit `pytest --collect-only` je Ordner.
 | NFR3 (≥ 80 %) | `test_nfr3_accuracy.py`: 71/77 = 92,2 % | erfüllt |
 | NFR4 (≤ 3 Klicks, verständliche Fehler) | Browser-Test Agent G | teilweise: 3 Klicks nur bei bereits gewähltem Konto |
 
-Weitere Prüfungen: `lint-imports` (3 Verträge eingehalten), `ruff check src tests scripts` (keine Funde), `npm run build` inkl. `vue-tsc` (grün). Frontend-Unit-Tests gibt es noch nicht (Phase 4).
+Weitere Prüfungen: `lint-imports` (3 Verträge eingehalten), `ruff check src tests scripts` (keine Funde), `npm run build` inkl. `vue-tsc` (grün). Frontend-Unit-Tests gibt es noch nicht (Phase 4; inzwischen vorhanden, siehe [`testing.md`](testing.md)).
 
 ## 9. Wesentliche technische Entscheidungen der Implementierung
 
@@ -208,3 +208,10 @@ Aus den Agent-Protokollen, für Phase 4:
 - Befehlsfolge der README auf echtem macOS und Windows durchspielen.
 - XLSX-ZIP-Bombe (F8) und Komplexität im Parser (F9) bewusst belassen – [F-review](agent-log/F-review.md).
 - architecture.md 12 (Bankwahl) und einen ADR zur Bankwahl nachziehen.
+
+**Stand nach Phase 4** (Details in [`testing.md`](testing.md) und [`code-review.md`](code-review.md)):
+- Frontend-Tests: erledigt (Vitest, 68 Tests).
+- XLSX-ZIP-Bombe (F8): mit Zahlen belegt und behoben (R2); dazu Längengrenze für Texte (R3). Komplexität im Parser (F9): weiterhin belassen (R23).
+- Befehlsfolge: auf macOS (Nachtest Phase 3) und Windows 10 (Phase 4: Installation, Tests, Build, App-Start) geprüft.
+- Bankwahl: mit ADR-034 nachgezogen (Phase 3).
+- Weiterhin offen: Bestätigung mit echtem George-Export; NFR4 bei mehreren Konten (R18, Teamentscheidung).

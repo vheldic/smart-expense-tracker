@@ -8,6 +8,7 @@ from __future__ import annotations
 import codecs
 import csv
 import io
+import zipfile
 from collections.abc import Callable, Sequence
 from pathlib import PurePath
 
@@ -17,6 +18,9 @@ from charset_normalizer import from_bytes
 Record = list[object]
 
 ZIP_MAGIC = b"PK\x03\x04"  # XLSX ist ein ZIP-Container
+# Obergrenze für den entpackten Inhalt einer XLSX (Phase 4, Review R2 / Fund F8 aus Phase 3): Eine 154-KB-Datei
+# ergab entpackt 150 MB Text in einer Zelle (300 MB Arbeitsspeicher). Ein Jahresauszug hat entpackt ~1 MB.
+MAX_XLSX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
 _OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"  # altes Excel (.xls), Word (.doc)
 _OTHER_BINARY_MAGIC = (b"%PDF", b"\x89PNG", b"\xff\xd8\xff", b"\x1f\x8b", b"GIF8", b"Rar!", b"7z\xbc\xaf")
 
@@ -31,6 +35,10 @@ class UnreadableFile(Exception):
 
 class TooManyRows(Exception):
     """Mehr Datensätze als erlaubt."""
+
+
+class UncompressedTooLarge(Exception):
+    """XLSX ist entpackt größer als erlaubt (ZIP-Bombe). Die Nachricht ist deutsch und für Nutzer:innen gedacht."""
 
 
 def detect_file_type(content: bytes, filename: str) -> str:
@@ -162,8 +170,31 @@ def read_csv_records(text: str, delimiter: str, max_records: int) -> list[Record
 
 # ---------------------------------------------------------------- XLSX
 
-def read_xlsx_records(content: bytes, max_records: int) -> list[Record]:
+def check_xlsx_uncompressed_size(content: bytes, limit: int) -> None:
+    """Summe der entpackten Größen laut ZIP-Verzeichnis prüfen, BEVOR openpyxl entpackt.
+
+    Die Angabe im Verzeichnis kann gefälscht sein; `zipfile` liest aber nie mehr als die angegebene Größe, danach
+    stimmt die CRC-32-Prüfsumme nicht („Bad CRC-32“) und die Datei gilt als unlesbar statt als Speicherfresser
+    (geprüft in Phase 4, Test test_xlsx_with_forged_small_uncompressed_size_cannot_bypass_the_limit).
+    https://docs.python.org/3/library/zipfile.html#zipfile.ZipInfo.file_size
+    """
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            total = sum(info.file_size for info in archive.infolist())
+    except (zipfile.BadZipFile, ValueError) as exc:
+        raise UnreadableFile("Die Excel-Datei ist beschädigt und kann nicht gelesen werden.") from exc
+    if total > limit:
+        raise UncompressedTooLarge(
+            f"Die Excel-Datei ist entpackt zu groß (mehr als {limit // (1024 * 1024)} MB). "
+            "Bitte einen kürzeren Zeitraum exportieren. Es wurden keine Daten übernommen."
+        )
+
+
+def read_xlsx_records(
+    content: bytes, max_records: int, max_uncompressed: int = MAX_XLSX_UNCOMPRESSED_BYTES
+) -> list[Record]:
     """Datensätze der ersten Tabelle. Index in der Liste + 1 = Zeilennummer in Excel."""
+    check_xlsx_uncompressed_size(content, max_uncompressed)
     try:
         workbook = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     except Exception as exc:  # openpyxl wirft je nach Defekt BadZipFile, KeyError, InvalidFileException, …

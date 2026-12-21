@@ -135,6 +135,10 @@ export type ErrorCode =
   | 'CATEGORY_NOT_ASSIGNABLE'
   | 'VALIDATION_ERROR'
   | 'INTERNAL_ERROR'
+  // Ergänzungen im Backend außerhalb von 8.8 (docs/implementation.md 6); geprüft durch tests/integration/test_contract.py:
+  | 'HOST_NOT_ALLOWED'
+  | 'NOT_FOUND'
+  | 'METHOD_NOT_ALLOWED'
   // nur im Client:
   | 'NETWORK_ERROR'
   | 'UNEXPECTED_RESPONSE'

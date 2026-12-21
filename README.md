@@ -39,9 +39,9 @@ Unterstütztes Importformat: Exporte aus **George** (Erste Bank/Sparkassen), CSV
   - Homebrew: `brew install python@3.13`, dann im ersten Befehl unten `/opt/homebrew/bin/python3.13` statt `python3` (Intel-Mac: `/usr/local/bin/python3.13`).
   - Alternativ der Installer von [python.org](https://www.python.org/downloads/).
   - Ältere Versionen scheitern spätestens bei `pip install` mit dem Hinweis auf `requires-python >=3.11`.
-- **Node.js ^20.19 oder ≥ 22.12** mit npm (Vorgabe von Vite 8; geprüft mit Node 22.23).
+- **Node.js ^20.19 oder ≥ 22.12** mit npm (Vorgabe von Vite 8; geprüft mit Node 22.23 und 22.24). Mit älterem Node (z. B. 20.14) bricht `npm run build` mit einem schwer lesbaren Fehler aus `rolldown` ab – dann Node aktualisieren.
 
-Die folgenden Befehle wurden in einem frischen Klon geprüft (Linux mit Python 3.11, macOS mit Python 3.13; siehe [`docs/agent-log/G-integration.md`](docs/agent-log/G-integration.md)). Ausführen im Repository-Ordner.
+Die folgenden Befehle wurden in einem frischen Klon geprüft (Linux mit Python 3.11, macOS mit Python 3.13; siehe [`docs/agent-log/G-integration.md`](docs/agent-log/G-integration.md)); unter Windows 10 mit Python 3.12 liefen in Phase 4 Installation, Tests, Build und App-Start. Ausführen im Repository-Ordner.
 
 ### macOS / Linux
 ```bash
@@ -114,11 +114,22 @@ Weitere Screenshots: [`docs/screenshots/`](docs/screenshots/).
 ```bash
 source .venv/bin/activate
 cd backend
-pytest                       # 457 Tests
+pytest                       # 497 Tests
+pytest --cov                 # mit Zeilen- und Zweigabdeckung (Schranke 94 %)
 lint-imports                 # Schichtenregeln (3 Verträge, ADR-017)
 ruff check src tests scripts # Stil
 python scripts/export_openapi.py   # docs/openapi.json neu erzeugen
+python scripts/mutation_check.py   # Mutationsanalyse: erkennen die Tests eingebaute Fehler? (ca. 6 min)
 ```
+
+Frontend-Tests (Vitest):
+```bash
+cd frontend
+npm test                     # 68 Tests
+npm run coverage             # mit Abdeckung
+```
+
+Teststrategie, Messwerte und Review-Ergebnisse: [`docs/testing.md`](docs/testing.md), [`docs/code-review.md`](docs/code-review.md).
 
 Frontend mit Hot Reload: Backend wie oben starten (`expense-tracker`, Port 8000), dann in einem zweiten Terminal
 ```bash
@@ -135,8 +146,9 @@ Regeln für die Arbeit mit AI-Agents: [`CLAUDE.md`](CLAUDE.md).
 - **Umbuchungen zwischen eigenen Konten und Rückerstattungen** werden nicht eigens erkannt; Summen können dadurch verzerrt sein (ADR-023).
 - **NFR4 (≤ 3 Klicks)** ist nur erfüllt, wenn das Konto schon gewählt ist. Bei Kontowechsel sind es 5 Klicks; die Kontoauswahl wird nach dem Neuladen nicht gemerkt.
 - Händler, die nicht im Verzeichnis stehen, oder zusammengeschriebene Texte („YOUTUBEPREMIUM“) werden UNKNOWN und müssen manuell korrigiert werden. Händlernamen, die auch Personennamen sind (z. B. Hofer), werden nur mit Händlerkontext erkannt.
-- Keine Optimierung für Mobilgeräte (ADR-025). Keine Frontend-Tests (Phase 4).
-- Nur mit `pip install -e` getestet; auf echtem macOS und Windows wurde die Befehlsfolge noch nicht durchgespielt.
+- Keine Optimierung für Mobilgeräte (ADR-025). Kein automatisierter Test im echten Browser (siehe [`docs/testing.md`](docs/testing.md) 8).
+- Nur mit `pip install -e` getestet.
+- Kategorien sind nur als Namen festgelegt; ob z. B. eine Drogerie *Health & Pharmacy* oder *Shopping* ist, entscheidet das Händlerverzeichnis (offene Teamentscheidung, [`docs/code-review.md`](docs/code-review.md) R14).
 
 ## Dokumentation
 - [Anforderungen & User Stories](docs/requirements.md)
@@ -144,6 +156,8 @@ Regeln für die Arbeit mit AI-Agents: [`CLAUDE.md`](CLAUDE.md).
 - [Architektur](docs/architecture.md)
 - [Architekturentscheidungen (ADRs)](docs/adr/README.md)
 - [Implementierung (Phase 3)](docs/implementation.md)
+- [Teststrategie und Qualitätssicherung (Phase 4)](docs/testing.md)
+- [Code-Review (Phase 4)](docs/code-review.md)
 - [API-Vertrag (OpenAPI)](docs/openapi.json)
 - [Agent-Protokolle der Implementierung](docs/agent-log/README.md)
 - [Hosting-Optionen (Vergleich, nicht geplant)](docs/hosting.md)
@@ -155,5 +169,5 @@ Regeln für die Arbeit mit AI-Agents: [`CLAUDE.md`](CLAUDE.md).
 | 1 | Project Definition & Requirements | ✅ |
 | 2 | Architecture & Design | ✅ |
 | 3 | AI-assisted Implementation | ✅ |
-| 4 | Quality Assurance & Testing | – |
+| 4 | Quality Assurance & Testing | ✅ (Durchsicht durch das Team offen) |
 | 5 | Evaluation & Reflection | – |

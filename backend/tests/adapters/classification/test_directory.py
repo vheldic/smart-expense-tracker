@@ -121,8 +121,11 @@ class TestValidation:
 class TestNamesThatAreAlsoSurnames:
     """Review F: Händlernamen, die zugleich Vor-/Familiennamen sind, dürfen Personen-Überweisungen nicht kategorisieren."""
 
+    # Phase 4: als classmethod, sonst PytestRemovedIn10Warning (Klassen-Fixture als Instanzmethode):
+    # https://docs.pytest.org/en/stable/deprecations.html#class-scoped-fixture-as-instance-method
     @pytest.fixture(scope="class")
-    def entries(self):
+    @classmethod
+    def entries(cls):
         return JsonMerchantDirectory().entries()
 
     @pytest.mark.parametrize(

@@ -262,7 +262,9 @@ Entschieden in ADR-012, ADR-028, ADR-029 und ADR-030. Das OpenAPI-Dokument, das 
 
 ### 8.3 Import: `POST /api/v1/imports`
 
-Multipart-Formular mit `accountId`, `formatId` (optional, solange es nur ein Format gibt) und `file` (CSV oder XLSX). Größenlimit: Richtwert 10 MB, endgültiger Wert noch festzulegen.
+Multipart-Formular mit `accountId`, `formatId` (optional, solange es nur ein Format gibt) und `file` (CSV oder XLSX). Größenlimit: 10 MB, einstellbar über `SET_MAX_UPLOAD_MB`.
+
+Grenzen gegen übergroße Inhalte (ergänzt in Phase 4, siehe [`code-review.md`](code-review.md) R2/R3): höchstens 100 000 Datenzeilen und eine XLSX entpackt höchstens 100 MB (sonst `FILE_TOO_LARGE`, nichts gespeichert); Partnername und Buchungstext je höchstens 1 000 Zeichen (sonst Zeilenfehler in `IMPORT_INVALID_ROWS`).
 
 Antwort `200`:
 
@@ -538,4 +540,5 @@ Diese Punkte sind offen und werden nach einer Entscheidung hier ergänzt und als
 | 2026-11-15 | Datenmodell und Schnittstellen-Design ergänzt (ADR-026 bis ADR-030) |
 | 2026-11-15 | Backend-Architektur mit Schichten, Ports, Diagrammen und Zugriffsstrategie ergänzt (ADR-031, ADR-032) |
 | 2026-11-23 | ADRs in Einzeldateien unter `docs/adr/` aufgeteilt (ADR-033) |
+| 2026-12-21 | Phase 4: Größenlimit und Grenzen gegen übergroße Inhalte beim Import in 8.3 festgehalten ([`testing.md`](testing.md), [`code-review.md`](code-review.md)) |
 | 2026-12-09 | Importformat George festgelegt (ADR-034); Fehlercode `IMPORT_CONFLICT` ergänzt (Phase 3, siehe `implementation.md`) |
