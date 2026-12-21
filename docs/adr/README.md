@@ -46,16 +46,13 @@ Alle Architekturentscheidungen des Projekts, fortlaufend nummeriert, je eine Dat
 | [ADR-031](ADR-031-backend-architektur-schichten-module-und-ports.md) | Backend-Architektur: Schichten, Module und Ports | Akzeptiert | 2026-11-15 |
 | [ADR-032](ADR-032-zugriffsstrategie-auf-entschluesselte-daten.md) | Zugriffsstrategie auf entschlüsselte Daten | Akzeptiert | 2026-11-15 |
 | [ADR-033](ADR-033-adrs-als-einzeldateien-im-ordner-docs-adr.md) | ADRs als Einzeldateien im Ordner `docs/adr/` | Akzeptiert | 2026-11-23 |
+| [ADR-034](ADR-034-importformat-george-erste-bank-sparkassen.md) | Importformat George (Erste Bank und Sparkassen) | Akzeptiert | 2026-12-09 |
 
 ---
 
 ## Offene Entscheidungen (ADR-Kandidaten)
 
-Für diese Punkte liegt noch keine Entscheidung vor.
-
-| Thema | Betroffen |
-|---|---|
-| Konkrete Bank für das MVP-Importformat samt Aufbau der Export-Dateien (Girokonto, Kreditkarte) | [ADR-008](ADR-008-importkonzept-im-mvp.md), [ADR-020](ADR-020-zielmarkt-oesterreich.md) |
+Derzeit keine offenen Entscheidungen (die Bankwahl ist mit ADR-034 entschieden).
 
 ---
 

@@ -97,7 +97,7 @@ Entschieden (siehe ADR-006, ADR-013, ADR-014, ADR-018, ADR-024):
 ### 6.1 Import (siehe ADR-008)
 
 - Eingabeformate: CSV und XLSX.
-- Im MVP wird das Exportformat **einer** konkreten Bank unterstützt; weitere Formate kommen später hinzu. Das MVP richtet sich an österreichische Banken, EUR und deutschsprachige Exporte (ADR-020). Welche Bank konkret, ist offen.
+- Im MVP wird das Exportformat **einer** konkreten Bank unterstützt; weitere Formate kommen später hinzu. Das MVP richtet sich an österreichische Banken, EUR und deutschsprachige Exporte (ADR-020). Unterstützt wird der Export aus **George** (Erste Bank und Sparkassen), beschrieben als Konfiguration `formats/george-at.json` (ADR-034).
 - Pro Transaktion werden Datum, Betrag und Empfänger/Beschreibung benötigt.
 - Jede Importdatei wird einem Konto zugeordnet (z. B. „Girokonto“, „Kreditkarte“), sodass Transaktionen mehrerer Konten gemeinsam angezeigt werden können.
 - Bei falschem Format oder fehlenden Pflichtspalten erscheint eine verständliche Fehlermeldung, und es werden **keine** Daten übernommen.
@@ -339,7 +339,7 @@ Akzeptiert dieselben Filter wie die Transaktionsliste, damit die Summen immer zu
 - `POST /accounts` mit `{ "name": "…" }` antwortet mit `201` und dem Konto, bei doppeltem Namen mit `409` (`ACCOUNT_NAME_TAKEN`).
 - Umbenennen und Löschen von Konten gibt es im MVP nicht.
 - `GET /categories` gibt `[{ "id": "GROCERIES", "label": "Groceries", "kind": "expense", "assignable": true }, …]` zurück.
-- `GET /import-formats` gibt `[{ "id": "…", "label": "…", "fileTypes": ["csv", "xlsx"] }]` zurück. Welche Einträge es gibt, hängt von der noch offenen Bankwahl ab.
+- `GET /import-formats` gibt `[{ "id": "…", "label": "…", "fileTypes": ["csv", "xlsx"] }]` zurück. Im MVP gibt es genau einen Eintrag, `george-at` (ADR-034).
 
 ### 8.8 Fehlercodes
 
@@ -353,6 +353,7 @@ Akzeptiert dieselben Filter wie die Transaktionsliste, damit die Summen immer zu
 | `IMPORT_INVALID_ROWS` | 422 | Zeilen mit ungültigem Datum, Betrag oder Text; Details in `errors` |
 | `ACCOUNT_NOT_FOUND` | 404 | Unbekanntes Konto |
 | `ACCOUNT_NAME_TAKEN` | 409 | Name bereits vergeben |
+| `IMPORT_CONFLICT` | 409 | Gleichzeitiger Import derselben Buchungen; nichts gespeichert, erneut versuchen (Ergänzung Review F) |
 | `TRANSACTION_NOT_FOUND` | 404 | Unbekannte Transaktion |
 | `CATEGORY_NOT_ASSIGNABLE` | 422 | `INCOME` oder `UNKNOWN` per Hand gesetzt |
 | `VALIDATION_ERROR` | 422 | Ungültige Parameter oder Body |
@@ -526,7 +527,7 @@ Bekannte Einschränkungen des MVP:
 
 Diese Punkte sind offen und werden nach einer Entscheidung hier ergänzt und als neuer ADR in `adr/` dokumentiert.
 
-- Konkrete Bank für das MVP-Importformat samt Aufbau der Export-Dateien (Girokonto, Kreditkarte)
+- Derzeit keine. Die Bankwahl ist mit ADR-034 entschieden; die genauen George-Spaltennamen sind noch mit einem echten Export zu bestätigen.
 
 ## 13. Änderungshistorie
 
@@ -537,3 +538,4 @@ Diese Punkte sind offen und werden nach einer Entscheidung hier ergänzt und als
 | 2026-11-15 | Datenmodell und Schnittstellen-Design ergänzt (ADR-026 bis ADR-030) |
 | 2026-11-15 | Backend-Architektur mit Schichten, Ports, Diagrammen und Zugriffsstrategie ergänzt (ADR-031, ADR-032) |
 | 2026-11-23 | ADRs in Einzeldateien unter `docs/adr/` aufgeteilt (ADR-033) |
+| 2026-12-09 | Importformat George festgelegt (ADR-034); Fehlercode `IMPORT_CONFLICT` ergänzt (Phase 3, siehe `implementation.md`) |
